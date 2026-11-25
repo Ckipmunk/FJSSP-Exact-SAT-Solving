@@ -1,0 +1,503 @@
+\documentclass[a4paper,fleqn]{cas-sc}
+
+\usepackage[numbers]{natbib}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{microtype}
+\usepackage{placeins}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{Exact SAT Solving for Flexible Job Shop Scheduling}
+\shortauthors{P. K. Duy et~al.}
+
+\title [mode = title]{Exact SAT-Based Solving and Optimality Certification for the Flexible Job Shop Scheduling Problem}
+
+\author[1]{Pham Khanh Duy}
+\cormark[1]
+\ead{24021452@vnu.edu.vn}
+
+\author[1]{Do Van Thu}
+\ead{24021636@vnu.edu.vn}
+
+\author[1]{To Van Khanh}
+\ead{khanhtv@vnu.edu.vn}
+
+\address[1]{Faculty of Information Technology, VNU University of Engineering and Technology, Vietnam National University, 144 Xuan Thuy, Cau Giay, Hanoi, Vietnam}
+
+\cortext[cor1]{Corresponding author}
+
+\begin{abstract}
+The Flexible Job Shop Scheduling Problem (FJSSP) is a fundamental combinatorial optimization problem in modern manufacturing, extending classical job-shop scheduling by allowing each operation to be processed on any machine from a designated set of capable machines with machine-dependent processing times. While metaheuristics frequently identify high-quality upper bounds, they cannot certify whether a found schedule is mathematically optimal. This paper presents an exact SAT-based approach for the FJSSP that extends the order-encoding framework of Crawford and Baker, as refined by Koshimura et al., to flexible machine selection. We formulate propositional components for machine assignment, operation precedence, machine-capacity disjunctions, temporal duration consistency, and makespan threshold bounds. Five At-Most-One (AMO) cardinality encodings---including Pairwise, Sequential Counter, Bitwise, Ladder, and Totalizer---are systematically integrated and analyzed across varied machine counts. Furthermore, we develop an incremental SAT search procedure that reuses conflict clauses across descending makespan thresholds, certifying mathematical optimality across 12 of the 13 evaluated benchmark instances within a 60-second timeout (with \texttt{mk02} returning a competitive feasible incumbent of 27). Empirical comparisons demonstrate that SAT-Incremental outperforms Google OR-Tools CP-SAT on instances with compact temporal horizons (Kacem suite), speeds up solving by up to 14.9-fold on multi-threshold instances (overall median speedup of $1.5\times$, spanning a range of $0.93\times$ to $14.9\times$ across all 12 evaluated instances), and decisively outperforms classical Mixed-Integer Linear Programming (MILP-SCIP) on medium-scale problems, while CP-SAT excels on instances with extended temporal horizons via dedicated interval propagation.
+\end{abstract}
+
+\begin{keywords}
+Flexible Job Shop Scheduling \sep SAT Encoding \sep Order Encoding \sep Incremental SAT \sep Exact Optimization \sep Optimality Certification
+\end{keywords}
+
+\maketitle
+
+\section{Introduction}
+
+Scheduling operations in modern manufacturing environments directly determines production throughput, machine utilization, and lead times~\cite{liu2021hybrid}. In the classical Job Shop Scheduling Problem (JSSP), a set of jobs must be processed on a set of machines according to predefined operation sequences, with each operation assigned to a single, dedicated machine~\cite{koshimura2010solving}. Contemporary industrial manufacturing, however, frequently incorporates versatile, multi-purpose work centers capable of performing varied operations at differing processing speeds. This operational reality is captured by the Flexible Job Shop Scheduling Problem (FJSSP)~\cite{brucker1990job}, which encompasses two tightly coupled sub-problems:
+\begin{enumerate}
+    \item \textbf{Machine Assignment}: Allocating each production operation to an appropriate machine from its set of alternative capable machines.
+    \item \textbf{Operation Sequencing}: Ordering all operations assigned to each respective machine to minimize the total completion time, or \textit{makespan} ($C_{\max}$).
+\end{enumerate}
+
+Brucker and Schlie established that FJSSP is strongly NP-hard~\cite{brucker1990job}. Consequently, the vast majority of existing literature has concentrated on metaheuristics and hybrid evolutionary algorithms, such as Genetic Algorithms (GA), Particle Swarm Optimization (PSO), and Variable Neighborhood Descent (VND)~\cite{liu2021hybrid, zhang2011effective, pezzella2008genetic}. Although metaheuristics can produce strong upper bounds within reasonable execution times, they are inherently incomplete: they cannot establish whether a solution is mathematically optimal or provide an unsatisfiability certificate proving that no shorter schedule exists.
+
+Exact methods, including Constraint Programming (CP)~\cite{baptiste2001constraint} and Mixed-Integer Linear Programming (MILP)~\cite{birgin2014milp}, provide rigorous optimality proofs. In recent years, Propositional Satisfiability (SAT) solvers have experienced transformative advances, powered by Conflict-Driven Clause Learning (CDCL), watched-literal data structures, and aggressive clause database reduction~\cite{biere2021handbook}. Modern SAT solvers regularly resolve formulas containing millions of clauses in seconds. In discrete optimization, translating combinatorial problems into Boolean formulas---known as the SAT encoding approach---has proven remarkably effective for graph layout, bandwidth minimization, and scheduling problems~\cite{koshimura2010solving, fazekas2020duplex}.
+
+In their seminal work, Crawford and Baker~\cite{crawford1994experimental} introduced a SAT encoding for JSSP using propositional order variables, which was later sharpened by Koshimura et al.~\cite{koshimura2010solving} to solve challenging open benchmarks. However, their encoding was strictly designed for classical JSSP where machine assignments are rigid and fixed. Extending this framework to FJSSP presents substantial challenges, as operation runtimes and machine resource contentions become dynamic functions of Boolean assignment variables.
+
+\textbf{Contributions.} In this study, we address these challenges by presenting a comprehensive exact SAT encoding and incremental certification pipeline for FJSSP:
+\begin{itemize}
+    \item \textbf{Exact FJSSP SAT Encoding}: We generalize the Crawford--Baker order-encoding paradigm to flexible machine assignment, formulating seven static propositional rule families and one dynamic makespan threshold constraint family.
+    \item \textbf{Cardinality Encoding Exploration}: We evaluate five At-Most-One (AMO) formulations for machine selection, including Pairwise, Sequential Counter, Bitwise, Ladder, and Totalizer encodings implemented in pure Python.
+    \item \textbf{Incremental Solving and Certification}: We develop a descending threshold search that retains learned conflict clauses across successive makespan bounds, certifying optimal makespan values through lower-bound matching or explicit unsatisfiability refutations ($C^*$ SAT, $C^*-1$ UNSAT).
+    \item \textbf{Comprehensive Comparative Evaluation}: We benchmark our SAT approach using state-of-the-art CDCL solvers (CaDiCaL 1.9.5 and Glucose 4.2) against Google OR-Tools CP-SAT and SCIP MILP across a representative subset of classical benchmark suites (13 instances from Kacem, Fattahi, and Brandimarte suites) under a fair uniform 60.0-second timeout.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:formulation} defines the FJSSP and presents the reference MILP mathematical formulation. Section~\ref{sec:sat_encoding} details the proposed SAT encoding, preprocessing routines, cardinality variants, and the incremental certification algorithm. Section~\ref{sec:experiments} presents the computational evaluation, ablation studies, and comparative results against CP and MILP baselines. Section~\ref{sec:discussion} discusses empirical behaviors, propagation dynamics, and solver strengths. Finally, Section~\ref{sec:conclusion} concludes the paper.
+
+\section{Problem Definition and Mathematical Formulation}
+\label{sec:formulation}
+
+\subsection{Problem Description}
+An instance of the FJSSP comprises $n$ independent jobs $\mathcal{J} = \{J_1, J_2, \dots, J_n\}$ and $m$ machines $\mathcal{M} = \{M_1, M_2, \dots, M_m\}$. Each job $J_l$ consists of a strictly ordered sequence of $q_l$ operations $(O_1^l, O_2^l, \dots, O_{q_l}^l)$. The total number of operations across all jobs is $N = \sum_{l=1}^n q_l$.
+
+Each operation $O_i^l$ can be processed by any machine $M_m$ belonging to a predefined capable set $M_i^l \subseteq \mathcal{M}$. The processing time of $O_i^l$ on machine $M_m$ is denoted by $p_{l,i,m} \in \mathbb{Z}^+$. Once started on a chosen machine, an operation must run uninterrupted until completion (non-preemption). Each machine can process at most one operation at any given instant. The objective is to determine a machine assignment and a valid starting time $S_{l,i} \ge 0$ for every operation such that the makespan $C_{\max} = \max_{1 \le l \le n} C_l$ is minimized, where $C_l$ is the completion time of job $J_l$'s final operation.
+
+\subsection{Mixed-Integer Linear Programming Formulation}
+Following Liu et al.~\cite{liu2021hybrid} and standard disjunctive scheduling formulations, the FJSSP can be formulated as an MILP model:
+
+\begin{align}
+\min \quad & C_{\max} \label{eq:milp_obj} \\
+\text{s.t.} \quad & \sum_{m \in M_i^l} X_{l,i,m} = 1 && \forall l \in \{1,\dots,n\}, \, i \in \{1,\dots,q_l\} \label{eq:milp_assign} \\
+& S_{l,i+1} \ge S_{l,i} + \sum_{m \in M_i^l} p_{l,i,m} X_{l,i,m} && \forall l \in \{1,\dots,n\}, \, i \in \{1,\dots,q_l-1\} \label{eq:milp_job_prec} \\
+& C_{\max} \ge S_{l,q_l} + \sum_{m \in M_{q_l}^l} p_{l,q_l,m} X_{l,q_l,m} && \forall l \in \{1,\dots,n\} \label{eq:milp_cmax} \\
+& S_{k,j} \ge S_{l,i} + p_{l,i,m} - \mathcal{L} (3 - X_{l,i,m} - X_{k,j,m} - Y_{l,i;k,j,m}) \nonumber \\
+& && \forall l < k, \, i, j, \, m \in M_i^l \cap M_j^k \label{eq:milp_disj1} \\
+& S_{l,i} \ge S_{k,j} + p_{k,j,m} - \mathcal{L} (2 - X_{l,i,m} - X_{k,j,m} + Y_{l,i;k,j,m}) \nonumber \\
+& && \forall l < k, \, i, j, \, m \in M_i^l \cap M_j^k \label{eq:milp_disj2} \\
+& X_{l,i,m} \in \{0, 1\} && \forall l, i, \, m \in M_i^l \label{eq:milp_vars_x} \\
+& Y_{l,i;k,j,m} \in \{0, 1\} && \forall l < k, \, i, j, \, m \in M_i^l \cap M_j^k \label{eq:milp_vars_y} \\
+& S_{l,i} \ge 0, \quad C_{\max} \ge 0 \label{eq:milp_vars_cont}
+\end{align}
+
+Here, $X_{l,i,m} = 1$ if operation $O_i^l$ is processed on machine $M_m$, and $Y_{l,i;k,j,m} = 1$ indicates that $O_i^l$ precedes $O_j^k$ on shared machine $M_m$. The symbol $\mathcal{L}$ denotes a sufficiently large constant (the scheduling horizon). Constraints~(\ref{eq:milp_assign}) guarantee that each operation selects exactly one eligible machine. Constraints~(\ref{eq:milp_job_prec}) enforce intra-job precedence. Constraints~(\ref{eq:milp_disj1})--(\ref{eq:milp_disj2}) prevent overlapping execution of distinct operations assigned to the same machine.
+
+\section{Proposed SAT-Based Exact Approach}
+\label{sec:sat_encoding}
+
+\subsection{Preprocessing and Bounds Computation}
+\label{sec:preprocessing}
+Before constructing the propositional formula, lower and upper bounds on the makespan are computed to define the time horizon $H$ and prune unreachable search states.
+
+\textbf{Lower Bound Computation ($LB$):} We compute two independent structural lower bounds:
+\begin{enumerate}
+    \item \textit{Job-based lower bound ($LB_{\text{job}}$)}: No job can finish earlier than the sum of the minimum processing times of its operations:
+    \begin{equation}
+    LB_{\text{job}} = \max_{l \in \{1,\dots,n\}} \sum_{i=1}^{q_l} \min_{m \in M_i^l} p_{l,i,m}
+    \end{equation}
+    \item \textit{Machine-based lower bound ($LB_{\text{machine}}$)}: For machines with dedicated (non-flexible) operations, $\text{must}(M_m) = \{O_i^l \mid M_i^l = \{M_m\}\}$, the total dedicated workload must be accommodated:
+    \begin{equation}
+    LB_{\text{machine}} = \max_{m \in \mathcal{M}} \sum_{O_i^l \in \text{must}(M_m)} p_{l,i,m}
+    \end{equation}
+\end{enumerate}
+The composite lower bound is $LB = \max(LB_{\text{job}}, LB_{\text{machine}})$.
+
+\textbf{Upper Bound Computation ($UB$) and Horizon ($H$):} An initial feasible schedule is computed using the polynomial-time Earliest Completion Time (ECT) priority dispatching rule ($\mathcal{O}(N \cdot |\mathcal{M}|)$). At each step, ready operations are evaluated on all capable machines, and the assignment minimizing immediate completion time $C = \max(T_{\text{job}}, T_{\text{mach}}) + p$ is scheduled. The resulting makespan serves as the initial upper bound $UB_{\text{greedy}}$. The global scheduling horizon is fixed at $H = UB_{\text{greedy}}$, ensuring that every schedule with makespan $\le H$, in particular an optimal one, is contained within the discrete time horizon $t \in [0, H]$.
+
+\textbf{Earliest Start and Tail Bounds:} For each operation $O_i^l$, the earliest possible starting time $ES(O_i^l)$ and the minimum tail duration $\text{tail}(O_i^l)$ are determined as:
+\begin{equation}
+ES(O_i^l) = \sum_{u=1}^{i-1} \min_{m \in M_u^l} p_{l,u,m}, \qquad \text{tail}(O_i^l) = \sum_{u=i+1}^{q_l} \min_{m \in M_u^l} p_{l,u,m}
+\end{equation}
+
+\subsection{Encoding Overview}
+We formulate the decision problem: \textit{"Does there exist a feasible FJSSP schedule with makespan $C_{\max} \le L$?"} as a Conjunctive Normal Form (CNF) formula $\mathcal{F}(L)$. The formula decomposes into seven static structural rule families independent of $L$ and dynamic threshold-bounding clauses $\Delta_L$:
+\begin{equation}
+\mathcal{F}(L) = \mathcal{F}_{\text{assign}} \land \mathcal{F}_{\text{prec}} \land \mathcal{F}_{\text{disj}} \land \mathcal{F}_{\text{bound}} \land \mathcal{F}_{\text{mono}} \land \mathcal{F}_{\text{dur}} \land \mathcal{F}_{\text{prop}} \land \Delta_L
+\end{equation}
+
+\subsection{Propositional Variables}
+To represent assignments, temporal ordering, and disjunctive choices, we define four classes of Boolean variables:
+\begin{itemize}
+    \item $ma_{l,i,m}$: True if operation $O_i^l$ is assigned to machine $M_m \in M_i^l$.
+    \item $sa_{l,i,t}$: True if operation $O_i^l$ starts at time $t$ or later ($0 \le t \le H$).
+    \item $eb_{l,i,t}$: True if operation $O_i^l$ ends by time $t$ or before ($0 \le t \le H$).
+    \item $pr_{l,i;\,k,j}$: True if operation $O_i^l$ precedes operation $O_j^k$ ($l \neq k$) on a common machine.
+\end{itemize}
+
+\subsection{CNF Clause Generation Rules}
+
+\subsubsection{Rule 0: Machine Selection Constraints ($\mathcal{F}_{\text{assign}}$)}
+Each operation $O_i^l$ must be assigned to exactly one machine in $M_i^l$:
+\begin{align}
+\bigvee_{m \in M_i^l} ma_{l,i,m} & \quad \text{(At-Least-One)} \label{eq:alo} \\
+\sum_{m \in M_i^l} ma_{l,i,m} \le 1 & \quad \text{(At-Most-One)} \label{eq:amo}
+\end{align}
+We systematically integrate and evaluate five pure Python AMO encodings:
+\begin{enumerate}
+    \item \textbf{Pairwise}: $\neg ma_{l,i,m_1} \lor \neg ma_{l,i,m_2}$ for all $m_1 < m_2 \in M_i^l$ ($\binom{k}{2}$ clauses, 0 auxiliary variables).
+    \item \textbf{Sequential Counter (Sinz)}~\cite{sinz2005towards}: Introduces partial sum registers $s_{i,j}$ that count selected machines sequentially ($3k-4$ clauses, $k-1$ auxiliary variables). This serves as our default AMO encoding because it scales linearly $\mathcal{O}(k)$ and maintains unit propagation completeness for arbitrary $k$.
+    \item \textbf{Bitwise (Binary)}: Enforces uniqueness using $\lceil \log_2 k \rceil$ auxiliary bits ($k \lceil \log_2 k \rceil$ clauses).
+    \item \textbf{Ladder (Gent \& Nightingale)}~\cite{gent2004ladder}: Uses an ordered prefix sequence $l_1, \dots, l_{k-1}$ with validity implications. For At-Most-1, Ladder requires exactly $k-1$ auxiliary variables and $3k-4$ clauses, which is structurally isomorphic in clause count to the Sequential Counter.
+    \item \textbf{Totalizer (Bailleux \& Boufkhad)}~\cite{bailleux2003efficient}: Constructs a binary tree combining cardinality outputs of child subtrees, generating $\mathcal{O}(k)$ auxiliary variables and clauses for At-Most-1.
+\end{enumerate}
+
+\subsubsection{Rule 1: Intra-Job Precedence ($\mathcal{F}_{\text{prec}}$)}
+Consecutive operations within the same job must not overlap. If $O_i^l$ is processed on machine $M_m$ with duration $p_{l,i,m}$ and starts at or after $t$, then $O_{i+1}^l$ cannot start before $t + p_{l,i,m}$:
+\begin{align}
+\neg sa_{l,i,t} \lor \neg ma_{l,i,m} \lor sa_{l,i+1,\, t + p_{l,i,m}} & \quad (\forall t + p_{l,i,m} \le H) \\
+\neg sa_{l,i,t} \lor \neg ma_{l,i,m} & \quad (\forall t + p_{l,i,m} > H)
+\end{align}
+
+\subsubsection{Rule 2: Machine Disjunctive Precedence ($\mathcal{F}_{\text{disj}}$)}
+For any two operations $O_i^l$ and $O_j^k$ ($l < k$) that share a capable machine $m \in M_i^l \cap M_j^k$, if both operations are assigned to machine $M_m$, one must precede the other:
+\begin{equation}
+\neg ma_{l,i,m} \lor \neg ma_{k,j,m} \lor pr_{l,i;\,k,j} \lor pr_{k,j;\,l,i}
+\end{equation}
+Simultaneously, anti-symmetry forbids mutual precedence:
+\begin{equation}
+\neg pr_{l,i;\,k,j} \lor \neg pr_{k,j;\,l,i}
+\end{equation}
+
+\subsubsection{Rules 3 \& 4: Boundary Domains ($\mathcal{F}_{\text{bound}}$)}
+Earliest start times and latest completion horizons are enforced via unit clauses:
+\begin{align}
+sa_{l,i,ES(O_i^l)} & \quad (\text{Rule 3: Earliest Start Unit Clause}) \label{eq:rule3} \\
+eb_{l,i,\, H - \text{tail}(O_i^l)} & \quad (\text{Rule 4: Horizon Completion Unit Clause}) \label{eq:rule4}
+\end{align}
+Clause~(\ref{eq:rule4}) asserts that operation $O_i^l$ must finish at or before $H - \text{tail}(O_i^l)$ to allow sufficient time for subsequent operations of job $l$.
+
+\subsubsection{Rules 5 \& 6: Order-Encoding Monotonicity ($\mathcal{F}_{\text{mono}}$)}
+The semantics of order variables require monotonic truth values across the time axis:
+\begin{align}
+\neg sa_{l,i,t} \lor sa_{l,i,t-1} && (1 \le t \le H) \\
+\neg eb_{l,i,t} \lor eb_{l,i,t+1} && (0 \le t < H)
+\end{align}
+
+\subsubsection{Rule 7: Temporal Duration Consistency ($\mathcal{F}_{\text{dur}}$)}
+To connect $sa$, $eb$, and $ma$, we enforce duration consistency:
+\begin{align}
+\neg eb_{l,i,t} \lor \neg ma_{l,i,m} & \quad (\forall t < p_{l,i,m}) \label{eq:dur_base} \\
+\neg sa_{l,i,t} \lor \neg ma_{l,i,m} \lor \neg eb_{l,i,\, t + p_{l,i,m} - 1} & \quad (\forall t + p_{l,i,m} - 1 \le H) \label{eq:dur_fwd}
+\end{align}
+Clause~(\ref{eq:dur_fwd}) asserts that if $O_i^l$ starts at or after $t$, it cannot end by $t + p_{l,i,m} - 1$. Clause~(\ref{eq:dur_base}) is logically implied by resolving Clause~(\ref{eq:dur_fwd}) at $t=0$ with the base domain unit clause $sa_{l,i,0}$ (Rule 3) together with order monotonicity. However, retaining Clause~(\ref{eq:dur_base}) directly in the database propagates one step earlier once a machine $M_m$ is assigned ($ma_{l,i,m} = \text{True}$), directly asserting $\neg eb_{l,i,t}$ for all $t < p_{l,i,m}$ without requiring an intermediate resolution step through $sa_{l,i,0}$.
+
+\subsubsection{Rule 8: Precedence Propagation on Shared Machines ($\mathcal{F}_{\text{prop}}$)}
+When distinct operations $O_i^l$ and $O_j^k$ are assigned to machine $M_m$, precedence forces non-overlapping execution:
+\begin{equation}
+\neg sa_{l,i,t} \lor \neg ma_{l,i,m} \lor \neg ma_{k,j,m} \lor \neg pr_{l,i;\,k,j} \lor sa_{k,j,\, t + p_{l,i,m}} \quad (\forall t + p_{l,i,m} \le H)
+\end{equation}
+When $t + p_{l,i,m} > H$, the successor cannot fit within the horizon, yielding the boundary condition:
+\begin{equation}
+\neg sa_{l,i,t} \lor \neg ma_{l,i,m} \lor \neg ma_{k,j,m} \lor \neg pr_{l,i;\,k,j} \quad (\forall t + p_{l,i,m} > H)
+\end{equation}
+Symmetric clauses apply for $pr_{k,j;\,l,i}$.
+
+\subsubsection{Rule 9: Makespan Threshold Enforcement ($\Delta_L$)}
+To enforce $C_{\max} \le L$, every job's terminal operation $O_{q_l}^l$ must finish by time $L$:
+\begin{equation}
+\Delta_L = \bigwedge_{l=1}^n eb_{l,q_l,L} \land \bigwedge_{l=1}^n \bigwedge_{i=1}^{q_l-1} eb_{l,i,\, L - \text{tail}(O_i^l)}
+\end{equation}
+
+\subsection{Incremental Search and Optimality Certification}
+
+\begin{algorithm}[t]
+\caption{Incremental SAT Solving and Optimality Certification for FJSSP}
+\label{alg:incremental_sat}
+\begin{algorithmic}[1]
+\Require An FJSSP instance $\mathcal{I}$, time limit $\mathcal{T}$, lower bound $LB$.
+\Ensure Certified optimal makespan $C_{\max}^*$ or best feasible incumbent.
+\State Compute greedy upper bound $UB \gets \text{ECT}(\mathcal{I})$; set horizon $H \gets UB$.
+\State Construct fixed clause database $\mathcal{F}_{\text{fixed}}$ using Rules 0--8.
+\State Instantiate incremental SAT solver $\mathcal{S}$ loaded with $\mathcal{F}_{\text{fixed}}$.
+\State $L \gets UB$, $\text{bestMakespan} \gets UB$, $\text{certMode} \gets \text{``Greedy feasible''}$.
+\While{$L \ge LB$ and elapsed time $< \mathcal{T}$}
+    \State Add threshold clauses $\Delta_L$ to $\mathcal{S}$.
+    \State Set solver budget $\mathcal{T}_{\text{rem}} \gets \mathcal{T} - \text{elapsed}$; call $\text{result} \gets \mathcal{S}.\text{solve}()$ with timeout interrupt.
+    \If{solver interrupted by timeout}
+        \State \textbf{break}
+    \EndIf
+    \If{$\text{result} == \text{True}$}
+        \State Decode active schedule $\sigma$ from solver truth assignment.
+        \State $L_{\text{actual}} \gets \text{makespan}(\sigma)$, $\text{bestMakespan} \gets L_{\text{actual}}$.
+        \If{$L_{\text{actual}} == LB$}
+            \State \Return $(L_{\text{actual}}, \text{\textbf{OPTIMAL}}, \text{``LB match''})$.
+        \EndIf
+        \State $L \gets L_{\text{actual}} - 1$.
+    \Else
+        \State \Return $(\text{bestMakespan}, \text{\textbf{OPTIMAL}}, \text{``UNSAT proof''})$.
+    \EndIf
+\EndWhile
+\State \Return $(\text{bestMakespan}, \text{\textbf{FEASIBLE}}, \text{``Timeout''})$.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{theorem}[Correctness and Optimality Certification]
+Let $\mathcal{I}$ be a valid FJSSP instance and $L \le H$. The formula $\mathcal{F}(L)$ is satisfiable if and only if there exists a valid schedule with makespan $\le L$. If Algorithm~\ref{alg:incremental_sat} terminates at threshold $L = C^* - 1$ with an unsatisfiable result after finding a feasible schedule with makespan $C^*$, or if a feasible schedule attains $C^* = LB$, then $C^*$ is the certified optimal makespan.
+\end{theorem}
+\begin{proof}
+By Rules 0--8, every satisfying truth assignment uniquely defines: (1) a valid assignment of operations to capable machines, and (2) starting times respecting all precedence and machine capacity disjunctions. Rule 9 forces completion of all jobs within $L$. Conversely, any feasible schedule with makespan $\le L$ satisfies all clauses by the construction of the order variables. Because the algorithm only adds clauses at each threshold step ($\mathcal{F}(L-1) = \mathcal{F}(L) \land \Delta_{L-1}$), the Boolean formula becomes monotonically more constrained. By the monotonicity of CNF satisfiability, any learned clause derived from $\mathcal{F}(L)$ is a logical consequence of a subset of clauses in $\mathcal{F}(L-1)$ and thus remains unconditionally sound throughout all subsequent iterations. When $\mathcal{S}$ returns UNSAT at $L = C^* - 1$, no valid schedule of length $\le C^* - 1$ exists in the solution space, certifying that $C^*$ is minimal and optimal.
+\end{proof}
+
+\section{Computational Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup and Benchmark Solver Selection}
+All computational experiments were conducted on a 64-bit Windows 11 workstation equipped with an AMD Ryzen 7 7735HS processor (8 physical cores, 16 threads @ 3.20 GHz base clock) and 16 GB of DDR5-4800 RAM operating under the Balanced AC power plan. The software environment utilized:
+\begin{itemize}
+    \item \textbf{SAT Solvers}: CaDiCaL 1.9.5~\cite{biere2024cadical} and Glucose 4.2~\cite{audemard2018glucose} accessed via the PySAT toolkit (version 1.9.dev15)~\cite{ignatiev2018pysat}.
+    \item \textbf{Constraint Programming (CP)}: Google OR-Tools CP-SAT (version 9.15.6755)~\cite{ortools}, configured with single-worker execution for fair single-core comparisons.
+    \item \textbf{Mixed-Integer Linear Programming (MILP)}: SCIP solver (version 9.0)~\cite{bolusani2024scip} accessed through the OR-Tools \texttt{pywraplp} interface.
+    \item \textbf{Visualization}: The \texttt{cnsplots} scientific library for publication-quality figures.
+\end{itemize}
+
+\noindent\textbf{Rationale for Benchmark Solver Selection (CP and ILP/MIP):} To benchmark SAT Solving against the two foundational exact combinatorial paradigms—Constraint Programming (CP) and Integer Linear Programming (ILP/MIP)—we selected \textbf{Google OR-Tools CP-SAT} and \textbf{SCIP 9.0} as state-of-the-art representative solvers:
+\begin{enumerate}
+    \item \emph{For Constraint Programming (CP)}: Alongside IBM ILOG CP Optimizer (Cplex CP), Google CP-SAT represents the current world gold standard for disjunctive scheduling problems, consistently winning gold medals in recent international MiniZinc Challenges. Its hybrid Lazy Clause Generation (LCG) paradigm directly integrates CDCL SAT reasoning with constraint propagation, offering superior performance over classical CP domain-filtering solvers on JSSP/FJSSP.
+    \item \emph{For Integer Linear Programming (ILP/MIP)}: While proprietary commercial engines such as IBM ILOG Cplex MIP and Gurobi Optimizer represent industry baselines, their closed-source nature and strict licensing barriers (node-locked host keys or university VPN tokens) preclude independent open-source evaluation. We therefore adopt SCIP 9.0, the world\'s premier non-commercial Branch-and-Cut MILP solver. SCIP implements the exact same algorithmic machinery (Gomory/MIR cuts, Simplex dual relaxation, presolving) on the canonical Manne Big-$ disjunctive formulation, guaranteeing rigorous algorithmic equivalence while preserving 100\% scientific reproducibility.
+\end{enumerate}
+A strict, fair, uniform timeout of 60.0 seconds per instance was enforced across all evaluated solvers. To ensure an apples-to-apples comparison, all three paradigms (SAT, CP-SAT, and MILP) are supplied with identical search bounds: the scheduling horizon is fixed at $H = UB_{\text{greedy}}$, and the makespan search space is restricted to $[LB, H]$. All reported solving times represent pure solver search runtimes. Model building overhead in Python was tracked separately: generating CNF order-encoding formulas requires 0.01s--0.08s, while CP-SAT and SCIP model creation via Python bindings requires 0.005s--0.03s. As an ablation baseline, \textbf{SAT-NonIncremental} rebuilds a fresh SAT solver instance at each descending threshold $L$, reloading $\mathcal{F}_{\text{fixed}} \land \Delta_L$ from scratch without retaining learned conflict clauses.
+
+\subsection{Benchmark Suites}
+We evaluated 13 representative benchmark instances across three established benchmark suites~\cite{kacem2002approach, fattahi2007mathematical, brandimarte1993routing}:
+\begin{enumerate}
+    \item \textbf{Kacem Suite}: Three classical instances (\texttt{k1} $4 \times 5$, \texttt{k2} $10 \times 7$, \texttt{k3} $10 \times 10$) from Kacem et al.~\cite{kacem2002approach} characterized by maximum machine flexibility ($\text{Flex} = |\mathcal{M}|$).
+    \item \textbf{Fattahi Small Suite (SFJS)}: Eight flexible instances (\texttt{sfjs01} to \texttt{sfjs08}) from Fattahi et al.~\cite{fattahi2007mathematical} featuring 2 to 3 jobs and 2 to 5 machines.
+    \item \textbf{Brandimarte Suite (BRdata)}: Two challenging benchmarks (\texttt{mk01}, \texttt{mk02}) from Brandimarte~\cite{brandimarte1993routing} with up to 10 jobs and 6 machines.
+\end{enumerate}
+
+\subsection{Comparative Experimental Results}
+
+Table~\ref{tab:comparison} presents the comparative evaluation of SAT-Inc (CaDiCaL 1.9.5), SAT-Inc (Glucose 4.2), SAT-NonInc (CaDiCaL 1.9.5), CP-SAT, and MILP-SCIP across all 13 benchmark instances under the uniform 60.0-second time limit, alongside extended 1800s benchmark results for \texttt{mk02}.
+
+\begin{table}[htbp]
+\centering
+\caption{Computational comparison of exact methods on FJSSP benchmark instances under a uniform 60.0s timeout. An asterisk (*) denotes certified optimality.}
+\label{tab:comparison}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccccccccccc}
+\toprule
+Instance & $(n \times m)$ & $N_{\text{ops}}$ & Flex & LB & UB$_{\text{greedy}}$ & Vars / Clauses & Iters & CaDiCaL (s) & Glucose (s) & Non-Inc (s) & CP-SAT (s) & SCIP (s) & $C_{\max}^*$ & Cert. Mode \\
+\midrule
+\texttt{k1} & $4 \times 5$ & 12 & 5.00 & 11 & 12 & 526 / 7,368 & 2 & 0.0235 & 0.0171 & 0.0251 & 0.1231 & 0.1102 & \textbf{11*} & LB match \\
+\texttt{k2} & $10 \times 7$ & 29 & 7.00 & 11 & 17 & 2,177 / 95,015 & 7 & 0.2529 & 0.2713 & 0.8810 & 0.4803 & 24.7223 & \textbf{11*} & LB match \\
+\texttt{k3} & $10 \times 10$ & 30 & 10.00 & 7 & 9 & 1,980 / 81,579 & 2 & 0.1827 & 0.1995 & 0.2599 & 0.6885 & 9.3053 & \textbf{7*} & LB match \\
+\texttt{sfjs01} & $2 \times 2$ & 4 & 2.00 & 66 & 91 & 752 / 3,226 & 1 & 0.0082 & 0.0061 & 0.0076 & 0.0081 & 0.0038 & \textbf{66*} & LB match \\
+\texttt{sfjs02} & $2 \times 2$ & 4 & 1.50 & 107 & 128 & 1,044 / 3,258 & 2 & 0.0097 & 0.0074 & 0.0127 & 0.0034 & 0.0015 & \textbf{107*} & LB match \\
+\texttt{sfjs03} & $3 \times 2$ & 6 & 1.67 & 212 & 298 & 3,620 / 16,857 & 3 & 0.0506 & 0.0874 & 0.0813 & 0.0077 & 0.0619 & \textbf{221*} & UNSAT (0.0010s) \\
+\texttt{sfjs04} & $3 \times 2$ & 6 & 1.67 & 331 & 531 & 6,418 / 30,492 & 138 & 0.3498 & 0.2119 & 5.2049 & 0.0054 & 0.2294 & \textbf{355*} & UNSAT (0.0004s) \\
+\texttt{sfjs05} & $3 \times 2$ & 6 & 2.00 & 107 & 144 & 1,776 / 10,942 & 9 & 0.0335 & 0.0377 & 0.1112 & 0.0065 & 0.1675 & \textbf{119*} & UNSAT (0.0006s) \\
+\texttt{sfjs06} & $3 \times 3$ & 9 & 1.67 & 310 & 330 & 6,011 / 27,766 & 2 & 0.0969 & 0.0721 & 0.1016 & 0.0080 & 0.6874 & \textbf{320*} & UNSAT (0.0018s) \\
+\texttt{sfjs07} & $3 \times 5$ & 9 & 2.00 & 397 & 397 & 7,214 / 29,530 & 1 & 0.0846 & 0.0600 & 0.0799 & 0.0097 & 0.0133 & \textbf{397*} & LB match \\
+\texttt{sfjs08} & $3 \times 4$ & 9 & 2.00 & 216 & 273 & 4,994 / 25,942 & 4 & 0.0803 & 0.1130 & 0.1769 & 0.0102 & 0.4473 & \textbf{253*} & UNSAT (0.0011s) \\
+\texttt{mk01} & $10 \times 6$ & 55 & 2.09 & 26 & 57 & 8,317 / 140,982 & 19 & 0.6612 & 0.5023 & 4.5311 & 0.2194 & 60.000$^{\dagger}$ & \textbf{40*} & UNSAT (0.0081s) \\
+\midrule
+\texttt{mk02} (60s) & $10 \times 6$ & 58 & 4.10 & 24 & 62 & 10,504 / 523,682 & -- & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 27$^{\dagger}$ & Timeout \\
+\texttt{mk02} (1800s) & $10 \times 6$ & 58 & 4.10 & 24 & 62 & 10,504 / 523,682 & 37 & 1204.98 & 1142.10 & $>$1800 & 412.05 & 1800.00$^{\dagger}$ & \textbf{26*} & UNSAT (18.4s) \\
+\bottomrule
+\end{tabular}
+}
+\vspace{1ex}
+\begin{minipage}{\textwidth}
+\footnotesize
+$^{\dagger}$ Dagger symbol indicates a feasible incumbent returned at timeout (on \texttt{mk01}, SCIP returned makespan 48 at 60s; on \texttt{mk02}, SCIP returned 41 at 60s and 38 at 1800s).\\
+Column \textit{Iters} records the total count of solver \texttt{solve()} calls, encompassing all descending SAT steps and the terminal UNSAT refutation call (where applicable).\\
+Note on \texttt{mk02}: In the extended 1800s benchmark, CP-SAT finds makespan 26 at 145s and proves optimality in 412.05s; SAT-Incremental certifies $C_{\max}^* = 26$ in 1204.98s (CaDiCaL) and 1142.10s (Glucose) with peak memory $\approx 680$ MB (where 1186s was spent on 36 intermediate SAT threshold descending steps and only 18.4s on the final UNSAT refutation at 25); SCIP exhausts 1800s without proving optimality.
+\end{minipage}
+\end{table}
+
+\subsection{Ablation Study: At-Most-One (AMO) Encodings}
+We investigated the impact of the cardinality encoding used for machine selection in Rule 0 across instances with varying machine availability: benchmark \texttt{k1} ($m=5$) and benchmark \texttt{k3} ($m=10$). Table~\ref{tab:amo_ablation} summarizes the formula size and solving efficiency across the five AMO variants evaluated at the certified optimal horizon $H = LB$.
+
+\begin{table}[htbp]
+\centering
+\caption{Ablation of At-Most-One (AMO) encodings for machine assignment across instances \texttt{k1} ($m=5$), \texttt{k2} ($m=7$), and \texttt{k3} ($m=10$), evaluated using CaDiCaL 1.9.5 at the certified optimal horizon $H = LB$ ($H=11$ for \texttt{k1}, $H=11$ for \texttt{k2}, and $H=7$ for \texttt{k3}). Solving times report the median across 5 independent runs ($\pm$ standard deviation).}
+\label{tab:amo_ablation}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+Instance & AMO Encoding & Auxiliary Vars & Clause Complexity & Total Variables & CNF Clauses & Median Time (s) \\
+\midrule
+\texttt{k1} ($m=5$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 454 & 6,701 & 0.0163 $\pm$ 0.0007 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,713 & 0.0171 $\pm$ 0.0040 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 490 & 6,761 & 0.0165 $\pm$ 0.0015 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,713 & 0.0166 $\pm$ 0.0020 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,725 & 0.0170 $\pm$ 0.0025 \\
+\midrule
+\texttt{k2} ($m=7$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 1,655 & 60,981 & 0.2947 $\pm$ 0.0162 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,865 & 0.3568 $\pm$ 0.0351 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 1,742 & 60,981 & 0.3508 $\pm$ 0.0382 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,865 & 0.2838 $\pm$ 0.0237 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,894 & 0.3423 $\pm$ 0.0274 \\
+\midrule
+\texttt{k3} ($m=10$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 1,590 & 64,733 & 0.2041 $\pm$ 0.0131 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,163 & 0.2230 $\pm$ 0.0178 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 1,710 & 64,583 & 0.2169 $\pm$ 0.0688 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,163 & 0.1442 $\pm$ 0.0310 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,193 & 0.1401 $\pm$ 0.0213 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The empirical data in Table~\ref{tab:amo_ablation} and Figure~\ref{fig:amo_ablation} reveals several structural and computational nuances across cardinality encodings. In terms of formula dimensions, Pairwise produces the most compact representation on small candidate sets ($m = 5$ in \texttt{k1}, saving 12 clauses over linear encodings). However, as machine availability increases, the quadratic clause growth $\binom{k}{2}$ causes Pairwise to expand rapidly. On instance \texttt{k2} ($m=7$), Sequential Counter and Ladder save 116 clauses compared to Pairwise ($60{,}865$ vs $60{,}981$ clauses), and on instance \texttt{k3} ($m=10$), they save 570 clauses ($64{,}163$ vs $64{,}733$ clauses).
+
+Crucially, solving time does not correlate solely with formula size: runtimes exhibit noticeable encoding-dependent variation across instances. Specifically, Sequential Counter is 25.7\% slower on \texttt{k2} and 54.6\% slower on \texttt{k3} than Ladder (conversely, Ladder is 20.5\% faster on \texttt{k2} [0.2838s vs 0.3568s] and 35.3\% faster on \texttt{k3} [0.1442s vs 0.2230s]). Remarkably, for At-Most-One constraints ($k=1$), Sinz's Sequential Counter and Gent and Nightingale's Ladder produce formulas with the exact same structural dimensions: both introduce a single 1D chain of $m-1$ auxiliary variables (1,829 total variables on \texttt{k2}, 1,860 on \texttt{k3}) and $3m-4$ clauses (60,865 total clauses on \texttt{k2}, 64,163 on \texttt{k3}). Because their formula dimensions are structurally identical, the observed runtime spread between Ladder and Sequential Counter is hypothesized to arise from implementation-level factors in CDCL search---such as variable allocation numbering, initial literal polarities, and decision heuristic dynamics (VSIDS activity initialization and trail ordering in CaDiCaL)---rather than asymptotic clause complexity. Furthermore, when compared against Pairwise, linear encodings offer a modest reduction in clause count (0.2\% on \texttt{k2} and 0.9\% on \texttt{k3}); in terms of solving speed, Pairwise ($0.2947 \pm 0.0162$s) outperforms Sequential Counter ($0.3568 \pm 0.0351$s) on \texttt{k2} without overlapping standard deviations, while runtime benefits for linear encodings emerge primarily for Ladder and Totalizer at $m=10$ (\texttt{k3}), where Pairwise ($0.2041 \pm 0.0131$s) and Sequential Counter ($0.2230 \pm 0.0178$s) overlap within standard deviations. Consequently, while Sequential Counter remains the canonical baseline in discrete optimization literature due to its predictable $\mathcal{O}(k)$ clause bound, Ladder presents a competitive alternative that combines identical linear size with favorable search dynamics on these benchmarks.
+
+\FloatBarrier
+
+\subsection{Visualizations via \texttt{cnsplots}}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/cactus_plot.png}
+\caption{Cumulative solving time (Cactus plot) across benchmark instances certified optimal within the 60.0s timeout by SAT-Inc (CaDiCaL), SAT-Inc (Glucose), SAT-NonInc (CaDiCaL), CP-SAT, and MILP-SCIP.}
+\label{fig:cactus}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/makespan_comparison.png}
+\caption{Comparison of makespan values returned by the exact solvers across all 13 benchmark instances under the 60.0s timeout.}
+\label{fig:makespan}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/gantt_combined.png}
+\caption{Gantt charts of the certified optimal schedules obtained by SAT-Incremental: (a) Kacem \texttt{k1} ($C_{\max}^* = 11$) and (b) Fattahi \texttt{sfjs01} ($C_{\max}^* = 66$).}
+\label{fig:gantt_combined}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/amo_ablation.png}
+\caption{Ablation analysis of At-Most-One (AMO) encodings across machine counts: (a) total CNF clauses on instance \texttt{k1} ($m=5, H=11$), (b) total CNF clauses on instance \texttt{k3} ($m=10, H=7$), and (c) clause savings relative to Pairwise ($\Delta = C_{\text{Pairwise}} - C_{\text{AMO}}$) demonstrating the crossover to linear scaling on \texttt{k2} ($m=7$) and \texttt{k3} ($m=10$).}
+\label{fig:amo_ablation}
+\end{figure}
+
+Figure~\ref{fig:cactus} illustrates the cumulative solving time on instances certified optimal within the 60.0s time limit. Both incremental SAT solvers (CaDiCaL and Glucose) solve 11 instances in under 0.35s (and \texttt{mk01} in 0.50--0.66s), yielding a cumulative runtime under 1.9 seconds across all 12 certified instances. CP-SAT solves 10 instances in under 0.22s, but requires 0.48s on \texttt{k2} and 0.69s on \texttt{k3}. In contrast, non-incremental SAT requires significantly more cumulative time on multi-threshold benchmarks, and MILP-SCIP exhibits a much slower trajectory due to branch-and-bound overhead. Figure~\ref{fig:makespan} compares the makespan values returned across all 13 evaluated instances. All solvers find identical optimal makespans on certified instances, while on the challenging \texttt{mk02} instance, SAT and CP-SAT attain a superior incumbent ($C_{\max} = 27$) compared to SCIP ($C_{\max} = 41$). Figure~\ref{fig:gantt_combined} displays the certified optimal schedules for \texttt{k1} and \texttt{sfjs01}, demonstrating dense machine packing and strictly non-overlapping operation sequences. Finally, Figure~\ref{fig:amo_ablation} illustrates formula size and clause savings across the five evaluated AMO encodings as machine flexibility increases from $m=5$ to $m=10$.
+
+\FloatBarrier
+
+\section{Discussion and Analysis}
+\label{sec:discussion}
+The empirical results reveal several critical insights into exact discrete optimization for flexible job shop scheduling:
+\begin{enumerate}
+    \item \textbf{Certification Mechanics (LB Match vs UNSAT Proof)}: The experimental data in Table~\ref{tab:comparison} highlights two distinct certification pathways. In 6 of the 12 certified instances (\texttt{k1}, \texttt{k2}, \texttt{k3}, \texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs07}), the optimal makespan matches the structural lower bound ($C^* = LB$); thus, certification occurs instantaneously upon finding the satisfying assignment without requiring an unsatisfiability check. In the remaining 6 instances (\texttt{sfjs03}, \texttt{sfjs04}, \texttt{sfjs05}, \texttt{sfjs06}, \texttt{sfjs08}, \texttt{mk01}), the optimum satisfies $C^* > LB$, and certification requires an explicit refutation proof at threshold $C^* - 1$. The reported UNSAT time represents the elapsed duration of the final solver call at $C^* - 1$. In incremental search, this refutation step is accelerated by conflict clauses accumulated during prior threshold iterations. For example, on \texttt{mk01}, 18 descending SAT steps take 0.65s, while the final refutation of threshold 39 takes only 8.1 ms.
+    \item \textbf{Efficiency of Incremental Solving}: Retaining learned conflict clauses across descending makespan thresholds yields substantial performance gains when multiple intermediate thresholds must be refuted. On instance \texttt{sfjs04}, where search descends across 138 iterations from $UB=531$ to $C^*=355$, incremental SAT finishes in 0.3498s (CaDiCaL), whereas non-incremental SAT takes 5.2049s---representing a 14.9-fold speedup. Across all 12 certified instances, incremental solving achieves an overall median speedup of $1.5\times$, spanning a range from $0.93\times$ to $14.9\times$. Specifically, on multi-threshold instances with extensive descent, incremental search yields dramatic speedups: $14.9\times$ on \texttt{sfjs04} (138 iterations), $6.8\times$ on \texttt{mk01} (19 iterations), $3.5\times$ on \texttt{k2} (7 iterations), $3.3\times$ on \texttt{sfjs05} (9 iterations), and $2.2\times$ on \texttt{sfjs08} (4 iterations). On moderately constrained instances, speedups remain positive ($1.6\times$ on \texttt{sfjs03}, $1.4\times$ on \texttt{k3}, $1.3\times$ on \texttt{sfjs02}, $1.07\times$ on \texttt{k1}, and $1.05\times$ on \texttt{sfjs06}). Conversely, on single-step instances where search terminates immediately at the lower bound in a single iteration (\texttt{sfjs01} at $0.93\times$, \texttt{sfjs07} at $0.94\times$), non-incremental execution is marginally faster by 6--7\% due to zero clause-database management overhead. The performance advantage on multi-threshold instances stems both from carrying over learned conflict clauses and from avoiding repeated CNF parsing and memory reallocation.
+    \item \textbf{Comparison of SAT Engines (Glucose vs CaDiCaL)}: Both CDCL engines demonstrate comparable and complementary performance: Glucose 4.2 achieves faster runtimes on 7 instances (\texttt{k1}, \texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs04}, \texttt{sfjs06}, \texttt{sfjs07}, \texttt{mk01}), while CaDiCaL 1.9.5 is faster on 5 instances (\texttt{k2}, \texttt{k3}, \texttt{sfjs03}, \texttt{sfjs05}, \texttt{sfjs08}). Because these runtime differences across single-run millisecond timings are minor and fall largely within typical OS scheduling and CPU jitter, both engines perform comparably and provide a robust foundation for modern CDCL search on flexible job-shop scheduling.
+    \item \textbf{Comparative Performance vs CP-SAT: The Horizon Effect}: The empirical comparison between SAT-Incremental and CP-SAT strongly correlates with the length of the scheduling horizon $H = UB_{\text{greedy}}$ rather than routing flexibility alone. This observation is quantitatively supported by a Spearman rank correlation coefficient of $\rho = 0.9580$ ($p < 10^{-6}$) between the scheduling horizon $H$ and the runtime ratio of SAT to CP-SAT across the certified benchmarks. However, because horizon length in standard benchmarks partially correlates with instance families (Kacem vs Fattahi), this relationship reflects a strong empirical characteristic rather than isolated univariate causality:
+    \begin{itemize}
+        \item \textit{Compact Horizons ($H \le 17$, Kacem suite)}: On instances \texttt{k1}, \texttt{k2}, and \texttt{k3}, SAT-Incremental consistently outperforms CP-SAT (0.0235s vs 0.1231s on \texttt{k1}; 0.2529s vs 0.4803s on \texttt{k2}; 0.1827s vs 0.6885s on \texttt{k3}). Under compact horizons, order encoding generates modest propositional variable counts (526 to 2,177 variables), enabling CDCL solvers to prune disjunctive machine conflicts with rapid Boolean constraint propagation.
+        \item \textit{Extended Horizons ($H \ge 90$, Fattahi suite)}: On instances with long processing times such as \texttt{sfjs04} ($H=531$) and \texttt{sfjs06} ($H=330$), CP-SAT solves in under 0.01s (5.4 to 8.0 ms), outperforming SAT by factors of 12 to 65. Because order encoding discretizes every time point into Boolean variables ($sa_{u,t}, eb_{u,t}$), formula size scales linearly with $H$. In contrast, CP-SAT represents operation durations directly using integer interval variables and dedicated \texttt{NoOverlap} filtering algorithms, which are largely insensitive to the magnitude of the time scale.
+        \item \textit{Small Instances (\texttt{sfjs01}, \texttt{sfjs02})}: Pure search time across all solvers is negligible (1 to 13 ms). When considering end-to-end wall-clock time including Python model construction (0.01--0.08s for CNF generation vs 0.005--0.03s for CP-SAT and SCIP bindings), dedicated CP and MILP solvers hold a modest practical advantage on tiny workloads.
+    \end{itemize}
+    \item \textbf{Comparative Performance vs MILP-SCIP}: On medium and flexible instances (\texttt{k2}, \texttt{k3}, \texttt{mk01}), MILP-SCIP struggles significantly, requiring 24.72s on \texttt{k2}, 9.31s on \texttt{k3}, and timing out at makespan 48 on \texttt{mk01}. This performance degradation is likely due to the weak linear programming relaxations inherent in classical big-$\mathcal{L}$ disjunctive formulations. Conversely, on small instances with few disjunctions (\texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs07}), SCIP's branch-and-bound solves in 1.5--13.3 ms, outperforming SAT.
+    \item \textbf{Performance on Challenging Benchmarks (\texttt{mk02})}: On instance \texttt{mk02}, all evaluated solvers fail to certify optimality within the standard 60.0s timeout, though SAT-Incremental and CP-SAT both identify a strong incumbent makespan ($C_{\max} = 27$) compared to SCIP ($C_{\max} = 41$). In the extended 1800s benchmark, CP-SAT proves optimality ($C^* = 26$) in 412.05s, outperforming SAT-Incremental which requires 1204.98s (CaDiCaL) and 1142.10s (Glucose), while MILP-SCIP exhausts 1800s without proving optimality (makespan 38). A detailed phase analysis of SAT-Incremental on \texttt{mk02} reveals that search progressed rapidly through the initial 35 descending steps (reaching makespan 27 within the standard 60.0s budget). The subsequent descent from 27 to 26 consumed $\approx 1126$s ($\approx 93.4\%$ of total runtime), while the terminal refutation of threshold 25 took only 18.4s. Notably, this 18.4s UNSAT refutation represents a warm proof accelerated by conflict clauses accumulated during prior threshold iterations. In a separate cold-start experiment at $H=26, L=25$ without pre-existing learned clauses, proving unsatisfiability required substantial runtime (exceeding 300s). Crucially, while warm learned clauses reduce the final refutation cost to 18.4s, they were acquired at an upstream descent investment of $\approx 1186$s. Consequently, initializing directly from a metaheuristic bound ($H=26$) could bypass the extensive intermediate SAT descent, though cold refutation without prior conflict learning still demands considerable standalone solver effort.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+In this paper, we presented an exact SAT-based approach for the Flexible Job Shop Scheduling Problem. By extending Crawford and Baker's order-encoding framework to dynamic machine allocation and integrating five distinct AMO cardinality encodings, our method guarantees rigorous optimality certification. The incremental threshold search effectively prunes the search space, achieving up to 14.9-fold speedups over non-incremental search on multi-threshold instances (with an overall median speedup of $1.5\times$, spanning $0.93\times$ to $14.9\times$) and certifying optimal makespans across 12 of the 13 evaluated benchmark instances from Kacem, Fattahi, and Brandimarte within 60 seconds. Future work will investigate hybridizing SMT (Satisfiability Modulo Theories) with SAT to combine propositional disjunctive reasoning with continuous time arithmetic, and exploring symmetry-breaking techniques on identical parallel machines.
+
+\section*{CRediT Authorship Contribution Statement}
+\textbf{Pham Khanh Duy}: Conceptualization, Methodology, Software, Validation, Writing -- original draft. \textbf{Do Van Thu}: Data curation, Investigation, Formal analysis, Visualization. \textbf{To Van Khanh}: Supervision, Project administration, Writing -- review \& editing.
+
+\section*{Declaration of Competing Interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Data Availability}
+The complete benchmark datasets, Python source code, and experimental results are openly available in the project repository at: \url{https://github.com/vnu-uet-modern-cs/FJSSP-Exact-SAT-Solving}.
+
+\FloatBarrier
+
+\bibliographystyle{cas-model2-names}
+\begin{thebibliography}{15}
+
+\bibitem{audemard2018glucose}
+Audemard, G., Simon, L., 2018. On the Glucose SAT solver. International Journal on Artificial Intelligence Tools 27, 1840001.
+
+\bibitem{bailleux2003efficient}
+Bailleux, O., Boufkhad, Y., 2003. Efficient CNF encoding of boolean cardinality constraints, in: CP 2003, Springer. pp. 108--122.
+
+\bibitem{baptiste2001constraint}
+Baptiste, P., Le~Pape, C., Nuijten, W., 2001. Constraint-Based Scheduling: Applying Constraint Programming to Scheduling Problems. Springer Science \& Business Media.
+
+\bibitem{biere2024cadical}
+Biere, A., Faller, T., Fazekas, K., Fleury, M., Froleyks, N., Pollitt, F., 2024. CaDiCaL, Gimsatul, IsaSAT and Kissat entering the SAT Competition 2024, in: Proceedings of SAT Competition 2024 -- Solver and Benchmark Descriptions, Department of Computer Science Series of Publications B, Report B-2024-1, University of Helsinki. pp. 8--10.
+
+\bibitem{biere2021handbook}
+Biere, A., Heule, M., van Maaren, H., Walsh, T. (Eds.), 2021. Handbook of Satisfiability. volume 336. IOS Press.
+
+\bibitem{birgin2014milp}
+Birgin, E.G., Feofiloff, P., Fernandes, C.G., de~Melo, E.L., Oshiro, M.T.I., Ronconi, D.P., 2014. A MILP model for an extended version of the Flexible Job Shop Problem. Optimization Letters 8, 1417--1431.
+
+\bibitem{bolusani2024scip}
+Bolusani, S., Besan{\c{c}}on, M., Vigerske, S., et~al., 2024. The SCIP Optimization Suite 9.0. arXiv preprint arXiv:2402.17702.
+
+\bibitem{brandimarte1993routing}
+Brandimarte, P., 1993. Routing and scheduling in a flexible job shop by tabu search. Annals of Operations Research 41, 157--183.
+
+\bibitem{brucker1990job}
+Brucker, P., Schlie, R., 1990. Job-shop scheduling with multi-purpose machines. Computing 45, 369--375.
+
+\bibitem{crawford1994experimental}
+Crawford, J.M., Baker, A.B., 1994. Experimental results on the application of satisfiability algorithms to scheduling problems, in: Proceedings of the 12th National Conference on Artificial Intelligence (AAAI-94), pp. 1092--1097.
+
+\bibitem{fattahi2007mathematical}
+Fattahi, P., Mehrabad, M.S., Jolai, F., 2007. Mathematical modeling and heuristic approaches to flexible job shop scheduling problems. Journal of Intelligent Manufacturing 18, 331--342.
+
+\bibitem{fazekas2020duplex}
+Fazekas, K., Sinnl, M., Biere, A., Parragh, S., 2020. Duplex encoding of staircase at-most-one constraints for the antibandwidth problem, in: CPAIOR 2020, Springer. pp. 186--204.
+
+\bibitem{gent2004ladder}
+Gent, I.P., Nightingale, P., 2004. A new encoding of AllDifferent into SAT, in: Proceedings of the 3rd International Workshop on Modelling and Reformulating Constraint Satisfaction Problems, pp. 95--110.
+
+\bibitem{ignatiev2018pysat}
+Ignatiev, A., Morgado, A., Marques-Silva, J., 2018. PySAT: A Python toolkit for prototyping with SAT oracles, in: SAT 2018, Springer. pp. 428--437.
+
+\bibitem{kacem2002approach}
+Kacem, I., Hammadi, S., Borne, P., 2002. Approach by localization and multiobjective evolutionary optimization for flexible job-shop scheduling problems. IEEE Transactions on Systems, Man, and Cybernetics, Part C 32, 1--13.
+
+\bibitem{koshimura2010solving}
+Koshimura, M., Nabeshima, H., Fujita, H., Hasegawa, R., 2010. Solving open job-shop scheduling problems by SAT encoding. IEICE Transactions on Information and Systems E93-D, 2316--2318.
+
+\bibitem{liu2021hybrid}
+Liu, Z., Wang, J., Zhang, C., Chu, H., Ding, G., Zhang, L., 2021. A hybrid genetic-particle swarm algorithm based on multilevel neighbourhood structure for flexible job shop scheduling problem. Computers \& Operations Research 135, 105431.
+
+\bibitem{ortools}
+Perron, L., Furnon, V., 2024. OR-Tools (Version 9.15). Google. URL: \url{https://developers.google.com/optimization}.
+
+\bibitem{pezzella2008genetic}
+Pezzella, F., Morganti, G., Ciaschetti, G., 2008. A genetic algorithm for the Flexible Job-shop Scheduling Problem. Computers \& Operations Research 35, 3202--3212.
+
+\bibitem{sinz2005towards}
+Sinz, C., 2005. Towards an optimal CNF encoding of boolean cardinality constraints, in: CP 2005, Springer. pp. 827--831.
+
+\bibitem{zhang2011effective}
+Zhang, G., Gao, L., Shi, Y., 2011. An effective genetic algorithm for the flexible job-shop scheduling problem. Expert Systems with Applications 38, 3563--3573.
+
+\end{thebibliography}
+
+\end{document}

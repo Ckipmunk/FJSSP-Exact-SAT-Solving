@@ -1,0 +1,511 @@
+\documentclass[a4paper,fleqn]{cas-sc}
+
+\usepackage[utf8]{vietnam}
+\usepackage[numbers]{natbib}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{microtype}
+\usepackage{placeins}
+
+\newtheorem{theorem}{Định lý}
+\newtheorem{lemma}{Bổ đề}
+\newtheorem{proposition}{Mệnh đề}
+\theoremstyle{definition}
+\newtheorem{definition}{Định nghĩa}
+\theoremstyle{remark}
+\newtheorem{remark}{Nhận xét}
+
+\renewcommand{\algorithmicrequire}{\textbf{Đầu vào:}}
+\renewcommand{\algorithmicensure}{\textbf{Đầu ra:}}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{Giải pháp Khảo sát Chính xác SAT Encoding cho FJSSP}
+\shortauthors{P. K. Duy et~al.}
+
+\title [mode = title]{Giải Pháp Khảo Sát Chính Xác Dựa Trên SAT Encoding Và Chứng Nhận Tối Ưu Cho Bài Toán Xếp Lịch Xưởng Linh Hoạt (FJSSP)}
+
+\author[1]{Phạm Khánh Duy}
+\cormark[1]
+\ead{24021452@vnu.edu.vn}
+
+\author[1]{Đỗ Văn Thu}
+\ead{24021636@vnu.edu.vn}
+
+\author[1]{Tô Văn Khánh}
+\ead{khanhtv@vnu.edu.vn}
+
+\address[1]{Khoa Công nghệ Thông tin, Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội, 144 Xuân Thủy, Cầu Giấy, Hà Nội, Việt Nam}
+
+\cortext[cor1]{Tác giả liên hệ chính}
+
+\begin{abstract}
+Bài toán Xếp lịch Xưởng linh hoạt (Flexible Job Shop Scheduling Problem - FJSSP) là một bài toán tối ưu tổ hợp kinh điển và cốt lõi trong sản xuất công nghiệp hiện đại, mở rộng từ bài toán xếp lịch xưởng truyền thống (JSSP) bằng cách cho phép mỗi công đoạn có thể được gia công trên bất kỳ máy nào thuộc một tập máy khả dĩ với thời gian gia công phụ thuộc vào từng máy. Trong khi các giải thuật metaheuristic thường tìm được các cận trên có chất lượng tốt, chúng hoàn toàn không có khả năng chứng nhận toán học xem lịch tìm được đã thực sự tối ưu hay chưa. Bài báo này đề xuất một phương pháp tiếp cận chính xác dựa trên mã hóa SAT (SAT Encoding) cho bài toán FJSSP, mở rộng khuôn khổ mã hóa thứ tự (Order Encoding) của Crawford--Baker và Koshimura et al. sang bài toán phân phối máy linh hoạt. Chúng tôi xây dựng mô hình logic mệnh đề tích hợp đầy đủ các thành phần: gán máy, thứ tự trước sau nội bộ công việc, xung đột không trùng lặp trên máy dùng chung, tính nhất quán về thời gian gia công, và các mệnh đề chặn ngưỡng makespan. Năm kỹ thuật mã hóa ràng buộc lực lượng At-Most-One (AMO)---bao gồm Pairwise, Sequential Counter, Bitwise, Ladder và Totalizer---được cài đặt thuần túy và đối sánh toàn diện trên các cấp độ linh hoạt máy khác nhau. Hơn thế nữa, chúng tôi phát triển giải thuật tìm kiếm SAT tăng dần (Incremental SAT) có khả năng kế thừa các mệnh đề xung đột (conflict clauses) qua các ngưỡng makespan giảm dần, chứng nhận thành công tính tối ưu toán học trên 12/13 bộ dữ liệu chuẩn trong giới hạn thời gian nghiêm ngặt 60 giây (với bộ dữ liệu khó \texttt{mk02} đạt nghiệm khả thi chất lượng cao $C_{\max} = 27$ trong 60s và được chứng nhận tối ưu $C^* = 26$ ở 1800s). Kết quả thực nghiệm khẳng định rằng SAT-Incremental vượt trội hơn bộ giải lập trình ràng buộc hàng đầu Google OR-Tools CP-SAT trên các bài toán có đường chân trời thời gian ngắn (bộ Kacem), đạt tốc độ tăng tốc lên tới 14,9 lần so với SAT không tăng dần (trung vị tăng tốc đạt $1,5\times$, dao động từ $0,93\times$ đến $14,9\times$ trên toàn bộ 12 instance), đồng thời hoàn toàn áp đảo mô hình quy hoạch nguyên tuyến tính cổ điển (MILP-SCIP), trong khi CP-SAT thể hiện thế mạnh vượt trội trên các bài toán có đường chân trời thời gian dài nhờ thuật toán lọc khoảng rời rạc chuyên dụng.
+\end{abstract}
+
+\begin{keywords}
+Xếp lịch xưởng linh hoạt \sep Mã hóa SAT \sep Mã hóa thứ tự \sep SAT tăng dần \sep Tối ưu chính xác \sep Chứng chỉ tối ưu
+\end{keywords}
+
+\maketitle
+
+\section{Giới thiệu}
+\label{sec:intro}
+
+Hoạt động lập lịch sản xuất trong các môi trường công nghiệp hiện đại đóng vai trò quyết định đối với năng suất vận hành xưởng, tỷ lệ sử dụng tài nguyên máy móc và thời gian giao hàng~\cite{liu2021hybrid}. Trong bài toán Xếp lịch Xưởng truyền thống (Job Shop Scheduling Problem - JSSP), một tập hợp các công việc phải được thực hiện trên một tập các máy theo các trình tự công đoạn cố định, trong đó mỗi công đoạn chỉ được gán duy nhất cho một máy xác định~\cite{koshimura2010solving}. Tuy nhiên, môi trường công nghiệp thực tế ngày nay đòi hỏi các trung tâm gia công linh hoạt có thể thay thế lẫn nhau, thực hiện được nhiều công đoạn khác nhau với tốc độ gia công phụ thuộc vào từng máy. Yêu cầu này dẫn đến bài toán Xếp lịch Xưởng linh hoạt (Flexible Job Shop Scheduling Problem - FJSSP)~\cite{brucker1990job}, một bài toán tối ưu tổ hợp thuộc lớp NP-khó mở rộng kết hợp hai bài toán con gắn kết chặt chẽ:
+\begin{enumerate}
+    \item \textbf{Bài toán định tuyến (Routing sub-problem)}: Chọn ra duy nhất một máy thích hợp từ tập các máy có khả năng gia công cho mỗi công đoạn.
+    \item \textbf{Bài toán xếp lịch (Scheduling sub-problem)}: Xác định thời điểm bắt đầu và kết thúc của từng công đoạn trên các máy đã chọn sao cho thỏa mãn các ràng buộc về thứ tự công nghệ và không trùng lặp tài nguyên máy móc, nhằm tối thiểu hóa tổng thời gian hoàn thành (makespan, $C_{\max}$).
+\end{enumerate}
+
+Do độ phức tạp tính toán rất lớn, đại đa số các nghiên cứu trong ba thập kỷ qua tập trung phát triển các giải thuật xấp xỉ metaheuristic như Thuật toán Di truyền (Genetic Algorithms - GA)~\cite{pezzella2008genetic, zhang2011effective}, Tối ưu Bầy đàn (Particle Swarm Optimization - PSO)~\cite{liu2021hybrid}, và Tìm kiếm Cấm (Tabu Search)~\cite{brandimarte1993routing}. Mặc dù các phương pháp heuristic này có thể tìm được các nghiệm khả thi chất lượng cao trên các bộ dữ liệu quy mô lớn, chúng mang bản chất ngẫu nhiên và \textbf{hoàn toàn không thể chứng minh hoặc chứng nhận toán học xem lịch trình tìm được đã đạt tối ưu toàn cục hay chưa}. 
+
+Ngược lại, các phương pháp tối ưu chính xác dựa trên Quy hoạch Tuyến tính Số nguyên (MILP)~\cite{fattahi2007mathematical, birgin2014milp} và Lập trình Ràng buộc (Constraint Programming - CP)~\cite{baptiste2001constraint, ortools} có khả năng chứng nhận tính tối ưu nhưng thường gặp bế tắc trước sự bùng nổ tổ hợp của các biến disjunctive trên các không gian tìm kiếm dày đặc. Trong lĩnh vực tối ưu hóa rời rạc, các bộ giải SAT hiện đại áp dụng thuật toán CDCL (Conflict-Driven Clause Learning) đã đạt được những bước tiến mang tính đột phá~\cite{biere2021handbook}. Crawford và Baker~\cite{crawford1994experimental} là những người đầu tiên đề xuất biểu diễn bài toán xếp lịch bằng kỹ thuật Order Encoding (mã hóa thứ tự), và Koshimura et al.~\cite{koshimura2010solving} đã phát triển kỹ thuật này để giải quyết bài toán JSSP kinh điển. Tuy nhiên, việc mở rộng mô hình Order Encoding sang bài toán FJSSP đặt ra nhiều thách thức lý thuyết và thực tiễn nghiêm ngặt:
+\begin{itemize}
+    \item Phải đồng thời mã hóa quyết định chọn máy phụ thuộc vào thời gian gia công biến thiên.
+    \item Đòi hỏi liên kết hai chiều chặt chẽ giữa biến gán máy và các biến thời gian bắt đầu/kết thúc để tránh sinh ra các nghiệm giả (spurious schedules).
+    \item Cần kỹ thuật mã hóa ràng buộc lực lượng (Cardinality Constraints) hiệu quả để kiểm soát số lượng mệnh đề logic khi số lượng máy gia công tăng lên.
+\end{itemize}
+
+Bài báo này đóng góp một phương pháp tiếp cận chính xác toàn diện dựa trên SAT cho FJSSP với các đóng góp khoa học chính như sau:
+\begin{enumerate}
+    \item \textbf{Mô hình SAT Encoding hoàn chỉnh cho FJSSP}: Mở rộng khuôn khổ Order Encoding của Crawford & Baker và Koshimura et al., tích hợp 9 nhóm quy tắc mệnh đề đảm bảo tính đúng đắn và chặt chẽ tuyệt đối giữa biến chọn máy ($ma$), biến thời gian bắt đầu ($sa$), biến thời gian kết thúc ($eb$) và biến thứ tự ưu tiên ($pr$).
+    \item \textbf{Khảo sát triệt tiêu 5 kỹ thuật mã hóa At-Most-One (AMO)}: Cài đặt và phân tích thực nghiệm chi tiết 5 kỹ thuật mã hóa lực lượng: Pairwise, Sequential Counter, Bitwise, Ladder và Totalizer, làm rõ tương quan giữa kích thước công thức logic và động học tìm kiếm của solver CDCL.
+    \item \textbf{Thuật toán Incremental SAT với cơ chế chứng nhận kép}: Xây dựng thuật toán hạ ngưỡng makespan tăng dần giữ lại các conflict clause học được, hỗ trợ hai đường dẫn chứng nhận toán học: khớp cận dưới lý thuyết ($C^* = LB$) và chứng minh không thỏa mãn ở ngưỡng kề dưới ($C^*-1$ UNSAT).
+    \item \textbf{Đối sánh công bằng đa phương pháp}: So sánh trực tiếp trên 13 bộ dữ liệu chuẩn (Kacem, Fattahi, Brandimarte) với Google OR-Tools CP-SAT (v9.15) và MILP-SCIP (v9.0) dưới cùng một giới hạn thời gian nghiêm ngặt 60 giây và cùng không gian cận $[LB, H]$, làm sáng tỏ hiện tượng "Hiệu ứng Đường chân trời" (Horizon Effect) chi phối hiệu năng tương đối giữa SAT và CP.
+\end{enumerate}
+
+Phần còn lại của bài báo được cấu trúc như sau: Mục~\ref{sec:problem} trình bày phát biểu bài toán và mô hình MILP đối sánh. Mục~\ref{sec:sat_encoding} trình bày chi tiết phương pháp SAT Encoding và thuật toán Incremental SAT đề xuất. Mục~\ref{sec:experiments} báo cáo kết quả thực nghiệm và các biểu đồ phân tích. Mục~\ref{sec:discussion} thảo luận sâu các kết quả khoa học. Cuối cùng, Mục~\ref{sec:conclusion} tổng kết bài báo.
+
+\section{Phát biểu Bài toán và Mô hình Toán học}
+\label{sec:problem}
+
+\subsection{Mô tả Bài toán FJSSP}
+Bài toán FJSSP được định nghĩa bởi một tập hợp $n$ công việc độc lập $\mathcal{J} = \{J_1, J_2, \dots, J_n\}$ cần được gia công trên một tập hợp $m$ máy móc $\mathcal{M} = \{M_1, M_2, \dots, M_m\}$. Mỗi công việc $J_l$ bao gồm một chuỗi tuyến tính gồm $q_l$ công đoạn theo thứ tự công nghệ cố định: $O_1^l \to O_2^l \to \dots \to O_{q_l}^l$. Tổng số công đoạn trong toàn bộ hệ thống là $N_{\text{ops}} = \sum_{l=1}^n q_l$.
+
+Với mỗi công đoạn $O_i^l$, tồn tại một tập hợp con các máy có khả năng gia công $\mathcal{M}_i^l \subseteq \mathcal{M}$ ($\mathcal{M}_i^l \neq \emptyset$). Nếu công đoạn $O_i^l$ được thực hiện trên máy $M_k \in \mathcal{M}_i^l$, thời gian gia công tương ứng là số nguyên dương $p_{l,i,k} > 0$. Bài toán tuân thủ các giả thiết kinh điển sau:
+\begin{enumerate}
+    \item Tất cả các máy móc và công việc đều sẵn sàng tại thời điểm ban đầu $t = 0$.
+    \item Mỗi máy tại một thời điểm chỉ có thể gia công tối đa một công đoạn duy nhất (ràng buộc công suất máy không trùng lặp).
+    \item Mỗi công đoạn một khi đã bắt đầu gia công trên một máy thì không thể bị gián đoạn (quá trình gia công không ngắt quãng - non-preemptive).
+    \item Ràng buộc thứ tự công nghệ nội bộ: công đoạn $O_{i+1}^l$ chỉ có thể bắt đầu sau khi công đoạn $O_i^l$ đã hoàn thành trọn vẹn.
+    \item Các công việc hoàn toàn độc lập với nhau, không có ràng buộc ưu tiên giữa các công việc khác nhau.
+\end{enumerate}
+
+Mục tiêu tối ưu là tìm một lịch trình hợp lệ (bao gồm việc chọn máy cho từng công đoạn và xác định thời điểm bắt đầu $S_{l,i} \ge 0$) nhằm cực tiểu hóa tổng thời gian hoàn thành (makespan):
+\begin{equation}
+C_{\max} = \max_{l \in \{1,\dots,n\}} C_{l, q_l}
+\end{equation}
+trong đó $C_{l,i} = S_{l,i} + \sum_{k \in \mathcal{M}_i^l} x_{l,i,k} \cdot p_{l,i,k}$ là thời điểm hoàn thành của công đoạn $O_i^l$.
+
+\subsection{Mô hình Quy hoạch Tuyến tính Số nguyên (MILP)}
+Để đối sánh hiệu năng, chúng tôi thiết lập mô hình MILP disjunctive chuẩn mở rộng từ Fattahi et al.~\cite{fattahi2007mathematical} và Birgin et al.~\cite{birgin2014milp}:
+\begin{align}
+\min \quad & C_{\max} \label{eq:milp_obj} \\
+\text{s.t.} \quad & \sum_{k \in \mathcal{M}_i^l} x_{l,i,k} = 1 \quad \forall l \in \{1,\dots,n\}, \, i \in \{1,\dots,q_l\} \label{eq:milp_assign} \\
+& S_{l,i} + \sum_{k \in \mathcal{M}_i^l} x_{l,i,k} \cdot p_{l,i,k} \le S_{l,i+1} \quad \forall l, \, i \in \{1,\dots,q_l-1\} \label{eq:milp_prec} \\
+& S_{l,i} + p_{l,i,k} \le S_{j,r} + \mathcal{L} \cdot (3 - x_{l,i,k} - x_{j,r,k} - y_{l,i;\,j,r}) \quad \forall (l,i) < (j,r), \, k \in \mathcal{M}_i^l \cap \mathcal{M}_j^r \label{eq:milp_disj1} \\
+& S_{j,r} + p_{j,r,k} \le S_{l,i} + \mathcal{L} \cdot (2 - x_{l,i,k} - x_{j,r,k} + y_{l,i;\,j,r}) \quad \forall (l,i) < (j,r), \, k \in \mathcal{M}_i^l \cap \mathcal{M}_j^r \label{eq:milp_disj2} \\
+& S_{l, q_l} + \sum_{k \in \mathcal{M}_{q_l}^l} x_{l,q_l,k} \cdot p_{l,q_l,k} \le C_{\max} \quad \forall l \in \{1,\dots,n\} \label{eq:milp_cmax} \\
+& x_{l,i,k} \in \{0, 1\}, \quad y_{l,i;\,j,r} \in \{0, 1\}, \quad S_{l,i} \ge 0 \label{eq:milp_vars}
+\end{align}
+trong đó $x_{l,i,k} = 1$ khi và chỉ khi công đoạn $O_i^l$ được gán cho máy $M_k$; $y_{l,i;\,j,r} = 1$ nếu công đoạn $O_i^l$ được gia công trước công đoạn $O_r^j$; và $\mathcal{L}$ là một hằng số đủ lớn (big-$\mathcal{L}$), được đặt bằng chặn trên hợp lệ tính từ giải thuật tham lam: $\mathcal{L} = UB_{\text{greedy}}$.
+
+\section{Phương pháp Tiếp cận Chính xác Dựa trên SAT Encoding}
+\label{sec:sat_encoding}
+
+\subsection{Tiền xử lý và Tính toán Cận}
+\label{sec:bounds}
+Để giới hạn không gian biến mệnh đề trong Order Encoding, chúng tôi tính toán đường chân trời thời gian $H$ cùng các cận thời gian cho từng công đoạn:
+\begin{enumerate}
+    \item \textbf{Chặn trên ban đầu ($H = UB_{\text{greedy}}$)}: Áp dụng giải thuật tham lam dựa trên quy tắc Thời điểm Hoàn thành Sớm nhất (Earliest Completion Time - ECT). Thuật toán duyệt qua các công đoạn khả dụng, gán công đoạn vào máy cho thời điểm hoàn thành sớm nhất. Makespan thu được là một chặn trên hợp lệ $UB_{\text{greedy}}$ với độ phức tạp $\mathcal{O}(N_{\text{ops}} \cdot m)$. Đường chân trời thời gian được cố định tại $H = UB_{\text{greedy}}$.
+    \item \textbf{Cận dưới lý thuyết ($LB$)}: Kết hợp cận dưới dựa trên công việc ($LB_{\text{job}}$) và cận dưới dựa trên công suất máy ($LB_{\text{machine}}$):
+    \begin{align}
+    LB_{\text{job}} &= \max_{l \in \{1,\dots,n\}} \sum_{i=1}^{q_l} \min_{k \in \mathcal{M}_i^l} p_{l,i,k} \\
+    LB_{\text{machine}} &= \left\lceil \frac{1}{m} \sum_{l=1}^n \sum_{i=1}^{q_l} \min_{k \in \mathcal{M}_i^l} p_{l,i,k} \right\rceil \\
+    LB &= \max(LB_{\text{job}}, \, LB_{\text{machine}})
+    \end{align}
+    \item \textbf{Thời điểm Bắt đầu Sớm nhất ($ES$) và Thời gian Đuôi Tối thiểu ($\text{tail}$)}: Với mỗi công đoạn $O_i^l$:
+    \begin{equation}
+    ES(O_i^l) = \sum_{u=1}^{i-1} \min_{k \in \mathcal{M}_u^l} p_{l,u,k}, \qquad \text{tail}(O_i^l) = \sum_{u=i+1}^{q_l} \min_{k \in \mathcal{M}_u^l} p_{l,u,k}
+    \end{equation}
+    Công đoạn $O_i^l$ chỉ có thể bắt đầu tại $t \ge ES(O_i^l)$ và buộc phải hoàn thành trước hoặc tại thời điểm $H - \text{tail}(O_i^l)$.
+\end{enumerate}
+
+\subsection{Tổng quan Kỹ thuật Mã hóa Thứ tự (Order Encoding)}
+Khác với mã hóa trực tiếp (Direct Encoding) vốn sử dụng biến mệnh đề $x = v$ để đại diện cho việc biến nguyên nhận đúng giá trị $v$, Order Encoding đại diện cho biến nguyên $X$ thông qua các biến mệnh đề dạng $X \le t$ hoặc $X \ge t$. Ưu điểm vượt trội của Order Encoding là khả năng lan truyền đơn vị (unit propagation) cực kỳ mạnh mẽ: khi một chặn được thiết lập, toàn bộ các giá trị lớn hơn hoặc nhỏ hơn sẽ được suy dẫn tức thì thông qua các mệnh đề đơn điệu (monotonicity clauses) mà không đòi hỏi solver phải phân nhánh tìm kiếm.
+
+\subsection{Hệ thống Biến Mệnh đề}
+Mô hình đề xuất sử dụng 4 họ biến mệnh đề logic:
+\begin{enumerate}
+    \item $ma_{l,i,k}$: Biến gán máy, nhận giá trị \texttt{True} nếu công đoạn $O_i^l$ được gia công trên máy $M_k \in \mathcal{M}_i^l$.
+    \item $sa_{l,i,t}$: Nhận giá trị \texttt{True} nếu công đoạn $O_i^l$ bắt đầu tại hoặc sau thời điểm $t$ ($S_{l,i} \ge t$), với $t \in [0, H]$.
+    \item $eb_{l,i,t}$: Nhận giá trị \texttt{True} nếu công đoạn $O_i^l$ kết thúc tại hoặc trước thời điểm $t$ ($C_{l,i} \le t$), với $t \in [0, H]$.
+    \item $pr_{l,i;\,j,r}$: Biến thứ tự ưu tiên giữa hai công đoạn độc lập $(l,i) < (j,r)$ khi cùng chia sẻ máy gia công, nhận \texttt{True} nếu $O_i^l$ được gia công trước $O_r^j$.
+\end{enumerate}
+
+\subsection{Các Quy tắc Sinh Mệnh đề Logic (CNF Generation Rules)}
+
+\subsubsection{Rule 0: Ràng buộc Chọn Máy ($\mathcal{F}_{\text{assign}}$)}
+Mỗi công đoạn phải được gán cho đúng một máy duy nhất thuộc tập máy khả dĩ $\mathcal{M}_i^l$ (Exactly-One = At-Least-One $\land$ At-Most-One):
+\begin{equation}
+\bigvee_{k \in \mathcal{M}_i^l} ma_{l,i,k} \quad (\text{At-Least-One: ALO})
+\end{equation}
+Để mã hóa ràng buộc At-Most-One ($\text{AMO}(ma_{l,i,k_1}, \dots, ma_{l,i,k_m})$), chúng tôi khảo sát 5 phương pháp:
+\begin{itemize}
+    \item \textbf{Pairwise}: Cấm trực tiếp từng cặp: $\bigwedge_{u < v} (\neg ma_{l,i,u} \lor \neg ma_{l,i,v})$. Không dùng biến phụ, độ phức tạp $\mathcal{O}(k^2)$ mệnh đề.
+    \item \textbf{Sequential Counter (Sinz)}~\cite{sinz2005towards}: Dùng chuỗi biến phụ thanh ghi $s_j$ biểu diễn tổng tích lũy. Độ phức tạp tuyến tính $\mathcal{O}(k)$ biến phụ và $\mathcal{O}(k)$ mệnh đề.
+    \item \textbf{Bitwise (Binary)}: Mã hóa chỉ số của biến được chọn thành chuỗi nhị phân độ dài $\lceil \log_2 k \rceil$. Độ phức tạp $\mathcal{O}(\log k)$ biến và $\mathcal{O}(k \log k)$ mệnh đề.
+    \item \textbf{Ladder (Gent \& Nightingale)}~\cite{gent2004ladder}: Dùng chuỗi biến phụ bậc thang $l_j$ biểu thị việc giá trị được chọn $\ge j$. Độ phức tạp $\mathcal{O}(k)$ biến và $\mathcal{O}(k)$ mệnh đề.
+    \item \textbf{Totalizer (Bailleux \& Boufkhad)}~\cite{bailleux2003efficient}: Xây dựng cây nhị phân đếm số lượng literal thỏa mãn. Độ phức tạp $\mathcal{O}(k)$ biến và $\mathcal{O}(k)$ mệnh đề.
+\end{itemize}
+
+\subsubsection{Rule 1: Thứ tự Công nghệ Nội bộ Công việc ($\mathcal{F}_{\text{prec}}$)}
+Công đoạn $O_{i+1}^l$ chỉ có thể bắt đầu khi $O_i^l$ đã hoàn thành:
+\begin{equation}
+\neg sa_{l,i+1,t} \lor eb_{l,i,t} \quad (\forall t \in [0, H])
+\end{equation}
+
+\subsubsection{Rule 2: Ràng buộc Xung đột Thứ tự trên Máy ($\mathcal{F}_{\text{disj}}$)}
+Với hai công đoạn bất kỳ $(l,i) < (j,r)$ cùng chia sẻ máy gia công, quan hệ thứ tự là loại trừ lẫn nhau:
+\begin{equation}
+\neg pr_{l,i;\,j,r} \lor \neg pr_{j,r;\,l,i}
+\end{equation}
+
+\subsubsection{Rules 3 \& 4: Miền Thời gian Biên ($\mathcal{F}_{\text{bound}}$)}
+Dựa vào các cận $ES$ và $\text{tail}$:
+\begin{align}
+sa_{l,i,0} & \quad (\text{Bắt đầu tại hoặc sau } 0) \\
+\neg sa_{l,i,t} & \quad (\forall t < ES(O_i^l)) \\
+eb_{l,i,\, H - \text{tail}(O_i^l)} & \quad (\text{Buộc phải hoàn thành trước giới hạn đuôi})
+\end{align}
+
+\subsubsection{Rules 5 \& 6: Tính Đơn điệu của Order Encoding ($\mathcal{F}_{\text{mono}}$)}
+Đảm bảo ngữ nghĩa của mã hóa thứ tự:
+\begin{align}
+\neg sa_{l,i,t} \lor sa_{l,i,t-1} & \quad (\forall t \in [1, H]) \\
+\neg eb_{l,i,t} \lor eb_{l,i,t+1} & \quad (\forall t \in [0, H-1])
+\end{align}
+
+\subsubsection{Rule 7: Tính Nhất quán Thời gian Gia công ($\mathcal{F}_{\text{dur}}$)}
+Liên kết biến chọn máy $ma$, thời gian bắt đầu $sa$ và thời gian kết thúc $eb$:
+\begin{align}
+\neg eb_{l,i,t} \lor \neg ma_{l,i,k} & \quad (\forall t < p_{l,i,k}) \label{eq:dur_base} \\
+\neg sa_{l,i,t} \lor \neg ma_{l,i,k} \lor \neg eb_{l,i,\, t + p_{l,i,k} - 1} & \quad (\forall t + p_{l,i,k} - 1 \le H) \label{eq:dur_fwd}
+\end{align}
+Mệnh đề~(\ref{eq:dur_fwd}) khẳng định: nếu $O_i^l$ bắt đầu tại hoặc sau $t$ trên máy $M_k$, nó không thể kết thúc trước thời điểm $t + p_{l,i,k}$. Mệnh đề~(\ref{eq:dur_base}) suy dẫn được từ việc phân giải (\ref{eq:dur_fwd}) tại $t=0$ với unit clause miền gốc $sa_{l,i,0}$ (Rule 3) kết hợp tính đơn điệu. Tuy nhiên, việc giữ lại trực tiếp Mệnh đề~(\ref{eq:dur_base}) giúp solver lan truyền đơn vị sớm hơn một bước ngay khi máy $M_k$ được gán ($ma_{l,i,k} = \text{True}$), lập tức khẳng định $\neg eb_{l,i,t}$ với mọi $t < p_{l,i,k}$ mà không cần bước phân giải trung gian qua $sa_{l,i,0}$.
+
+\subsubsection{Rule 8: Lan truyền Thứ tự trên Máy Dùng chung ($\mathcal{F}_{\text{prop}}$)}
+Khi hai công đoạn $O_i^l$ và $O_r^j$ cùng được gán lên máy $M_k$, biến thứ tự $pr$ kích hoạt ràng buộc không chồng chéo thời gian:
+\begin{equation}
+\neg sa_{l,i,t} \lor \neg ma_{l,i,k} \lor \neg ma_{j,r,k} \lor \neg pr_{l,i;\,j,r} \lor sa_{j,r,\, t + p_{l,i,k}} \quad (\forall t + p_{l,i,k} \le H)
+\end{equation}
+Khi $t + p_{l,i,k} > H$, công đoạn kế tiếp không thể nằm trong đường chân trời, sinh ra điều kiện biên:
+\begin{equation}
+\neg sa_{l,i,t} \lor \neg ma_{l,i,k} \lor \neg ma_{j,r,k} \lor \neg pr_{l,i;\,j,r} \quad (\forall t + p_{l,i,k} > H)
+\end{equation}
+Các mệnh đề đối xứng tương ứng được áp dụng cho trường hợp $pr_{j,r;\,l,i}$.
+
+\subsubsection{Rule 9: Ràng buộc Ngưỡng Makespan ($\Delta_L$)}
+Để kiểm tra xem liệu có tồn tại lịch trình với makespan $\le L$ hay không, toàn bộ các công đoạn cuối cùng $O_{q_l}^l$ của mỗi công việc buộc phải hoàn thành trước hoặc tại thời điểm $L$:
+\begin{equation}
+\Delta_L = \bigwedge_{l=1}^n eb_{l,q_l,L} \land \bigwedge_{l=1}^n \bigwedge_{i=1}^{q_l-1} eb_{l,i,\, L - \text{tail}(O_i^l)}
+\end{equation}
+
+\subsection{Tìm kiếm Tăng dần và Chứng nhận Tối ưu (Incremental SAT)}
+
+\begin{algorithm}[t]
+\caption{Thuật toán Tìm kiếm SAT Tăng dần và Chứng nhận Tối ưu cho FJSSP}
+\label{alg:incremental_sat}
+\begin{algorithmic}[1]
+\Require Thể hiện bài toán FJSSP $\mathcal{I}$, giới hạn thời gian $\mathcal{T}$, cận dưới $LB$.
+\Ensure Makespan tối ưu được chứng nhận $C_{\max}^*$ hoặc nghiệm khả thi tốt nhất.
+\State Tính cận trên tham lam $UB \gets \text{ECT}(\mathcal{I})$; đặt đường chân trời $H \gets UB$.
+\State Xây dựng cơ sở dữ liệu mệnh đề cố định $\mathcal{F}_{\text{fixed}}$ theo các Quy tắc 0--8.
+\State Khởi tạo solver SAT tăng dần $\mathcal{S}$ nạp sẵn $\mathcal{F}_{\text{fixed}}$.
+\State $L \gets UB$, $\text{bestMakespan} \gets UB$, $\text{certMode} \gets \text{``Greedy feasible''}$.
+\While{$L \ge LB$ và thời gian trôi qua $< \mathcal{T}$}
+    \State Bổ sung các mệnh đề ngưỡng $\Delta_L$ vào $\mathcal{S}$.
+    \State Đặt ngân sách solver $\mathcal{T}_{\text{rem}} \gets \mathcal{T} - \text{elapsed}$; gọi $\text{result} \gets \mathcal{S}.\text{solve}()$ kèm cơ chế ngắt thời gian.
+    \If{solver bị ngắt do vượt quá thời gian}
+        \State \textbf{break}
+    \EndIf
+    \If{$\text{result} == \text{True}$}
+        \State Giải mã lịch trình $\sigma$ từ phép gán chân trị của solver.
+        \State $L_{\text{actual}} \gets \text{makespan}(\sigma)$, $\text{bestMakespan} \gets L_{\text{actual}}$.
+        \If{$L_{\text{actual}} == LB$}
+            \State \Return $(L_{\text{actual}}, \text{\textbf{TỐI ƯU}}, \text{``LB match''})$.
+        \EndIf
+        \State $L \gets L_{\text{actual}} - 1$.
+    \Else
+        \State \Return $(\text{bestMakespan}, \text{\textbf{TỐI ƯU}}, \text{``UNSAT proof''})$.
+    \EndIf
+\EndWhile
+\State \Return $(\text{bestMakespan}, \text{\textbf{KHẢ THI}}, \text{``Hết thời gian''})$.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{theorem}[Tính Đúng đắn và Chứng chỉ Tối ưu Toán học]
+Cho thể hiện FJSSP hợp lệ $\mathcal{I}$ và ngưỡng $L \le H$. Công thức $\mathcal{F}(L) = \mathcal{F}_{\text{fixed}} \land \Delta_L$ là thỏa mãn (SAT) khi và chỉ khi tồn tại một lịch trình hợp lệ có makespan $\le L$. Nếu Thuật toán~\ref{alg:incremental_sat} kết thúc tại ngưỡng $L = C^* - 1$ với kết quả không thỏa mãn (UNSAT) sau khi đã tìm được nghiệm thỏa mãn tại $C^*$, hoặc nếu tìm được nghiệm thỏa mãn đạt đúng cận dưới $C^* = LB$, thì $C^*$ là makespan tối ưu tuyệt đối đã được chứng nhận toán học.
+\end{theorem}
+\begin{proof}
+Theo các Quy tắc 0--8, mọi phép gán chân trị thỏa mãn $\mathcal{F}_{\text{fixed}}$ xác định duy nhất: (1) một phép gán máy hợp lệ cho từng công đoạn, và (2) các thời điểm bắt đầu thỏa mãn nghiêm ngặt các ràng buộc công nghệ và không trùng lặp máy. Quy tắc 9 buộc tất cả các công việc phải hoàn thành tại hoặc trước $L$. Ngược lại, bất kỳ lịch trình hợp lệ nào có makespan $\le L$ đều thỏa mãn toàn bộ các mệnh đề theo định nghĩa của Order Encoding.
+
+Do thuật toán chỉ bổ sung thêm các mệnh đề đơn vị $\Delta_L$ qua từng vòng lặp ($\mathcal{F}(L-1) = \mathcal{F}(L) \land \Delta_{L-1}$), công thức logic trở nên bị ràng buộc đơn điệu hơn. Theo tính chất đơn điệu của CNF SAT, mọi learned conflict clause được rút ra từ $\mathcal{F}(L)$ đều là hệ quả logic của một tập con các mệnh đề trong $\mathcal{F}(L-1)$, do đó vẫn giữ nguyên tính đúng đắn vô điều kiện trong toàn bộ các vòng lặp tiếp theo. Khi solver trả về UNSAT tại $L = C^* - 1$, điều này chứng minh không tồn tại bất kỳ lịch trình hợp lệ nào có chiều dài $\le C^* - 1$, xác nhận $C^*$ là giá trị tối ưu toàn cục.
+\end{proof}
+
+\section{Thực nghiệm Tính toán}
+\label{sec:experiments}
+
+\subsection{Cấu hình Thực nghiệm và Lựa chọn Bộ giải Đối sánh}
+Toàn bộ các thực nghiệm tính toán được thực hiện trên cùng một máy trạm Windows 11 64-bit trang bị bộ vi xử lý AMD Ryzen 7 7735HS (8 nhân vật lý, 16 luồng, xung nhịp cơ bản 3.20 GHz) và 16 GB RAM DDR5-4800 MHz vận hành dưới chế độ nguồn Balanced AC. Môi trường phần mềm bao gồm:
+\begin{itemize}
+    \item \textbf{Bộ giải SAT}: CaDiCaL 1.9.5~\cite{biere2024cadical} và Glucose 4.2~\cite{audemard2018glucose} truy xuất thông qua bộ công cụ PySAT (phiên bản 1.9.dev15)~\cite{ignatiev2018pysat}.
+    \item \textbf{Lập trình Ràng buộc (CP)}: Google OR-Tools CP-SAT (phiên bản 9.15.6755)~\cite{ortools}, cấu hình chạy đơn luồng để đảm bảo so sánh đơn nhân công bằng.
+    \item \textbf{Quy hoạch Tuyến tính Số nguyên (ILP/MIP)}: Bộ giải SCIP (phiên bản 9.0)~\cite{bolusani2024scip} truy xuất thông qua giao diện OR-Tools \texttt{pywraplp}.
+    \item \textbf{Trực quan hóa}: Thư viện đồ họa khoa học \texttt{cnsplots} và \texttt{matplotlib}.
+\end{itemize}
+
+\noindent\textbf{Cơ sở lựa chọn bộ giải đại diện cho hai trường phái CP và ILP/MIP:} Nhằm đáp ứng mục tiêu đối sánh thực nghiệm toàn diện giữa SAT Solving với hai trường phái tối ưu hóa tổ hợp chính xác kinh điển là Lập trình Ràng buộc (Constraint Programming -- CP) và Quy hoạch Tuyến tính Số nguyên (Integer Linear Programming -- ILP/MIP), nghiên cứu lựa chọn \textbf{Google OR-Tools CP-SAT} và \textbf{SCIP 9.0} làm các bộ giải đại diện chuẩn mực quốc tế:
+\begin{enumerate}
+    \item \emph{Đối với trường phái CP}: Bên cạnh IBM ILOG CP Optimizer (Cplex CP), Google CP-SAT hiện là bộ giải CP mạnh nhất thế giới trong các bài toán lập lịch phân tán (Disjunctive Scheduling), liên tục giành Huy chương Vàng tại tất cả các kỳ thi MiniZinc Challenge quốc tế từ 2018 đến 2024. Với kiến trúc lai ghép Lazy Clause Generation (LCG) kết hợp trực tiếp với nhân giải SAT bên trong, CP-SAT có hiệu năng giải quyết JSSP/FJSSP vượt trội hơn hẳn so với các cơ chế lọc miền truyền thống của Cplex CP.
+    \item \emph{Đối với trường phái ILP/MIP}: Các bộ giải thương mại độc quyền như IBM ILOG Cplex MIP và Gurobi Optimizer đòi hỏi giấy phép thương mại có phí hoặc bản quyền học thuật giới hạn (khóa địa chỉ MAC/VPN trường học), khiến mã nguồn không thể tái lập độc lập trên mọi môi trường thử nghiệm. Do đó, nghiên cứu sử dụng SCIP 9.0 -- bộ giải Branch-and-Cut phi thương mại mạnh nhất thế giới hiện nay. SCIP triển khai trọn vẹn toàn bộ các kỹ thuật tối ưu hóa then chốt tương đương Gurobi và Cplex MIP (Bổ đề cắt Gomory/MIR, nới lỏng Simplex LP, Presolving) trên cùng mô hình quy hoạch nguyên Manne Big-$, qua đó đảm bảo sự đối sánh thuật toán công bằng tuyệt đối và khả năng tái lập khoa học 100\% (Scientific Reproducibility).
+\end{enumerate}
+
+Một giới hạn thời gian nghiêm ngặt, thống nhất 60,0 giây cho mỗi thể hiện được áp dụng trên tất cả các solver. Để đảm bảo so sánh công bằng tuyệt đối (apples-to-apples comparison), cả ba phương pháp (SAT, CP-SAT và MILP) đều được cung cấp cùng miền giá trị: đường chân trời cố định tại $H = UB_{\text{greedy}}$ và không gian tìm kiếm makespan giới hạn trong đoạn $[LB, H]$. Toàn bộ thời gian giải được báo cáo là thời gian tìm kiếm thực sự của solver (pure search time). Thời gian dựng mô hình trong Python được theo dõi riêng: tạo công thức SAT CNF tốn 0,01--0,08s, trong khi CP-SAT và SCIP tốn 0,005--0,03s qua Python bindings. Để đánh giá vai trò của tính năng tăng dần, mô hình đối chứng \textbf{SAT-NonIncremental} khởi tạo lại một solver SAT mới hoàn toàn tại mỗi ngưỡng hạ $L$, nạp lại công thức từ đầu mà không giữ lại các learned clause.
+
+\subsection{Bộ Dữ liệu Chuẩn (Benchmark Suites)}
+Chúng tôi đánh giá trên 13 thể hiện chuẩn kinh điển được trích dẫn rộng rãi trong y văn FJSSP:
+\begin{itemize}
+    \item \textbf{Bộ Kacem (\texttt{k1}, \texttt{k2}, \texttt{k3})}~\cite{kacem2002approach}: Đặc trưng bởi tính linh hoạt máy hoàn toàn (mọi công đoạn đều chạy được trên mọi máy) và đường chân trời thời gian rất ngắn ($H \le 17$).
+    \item \textbf{Bộ Fattahi Small (\texttt{sfjs01} đến \texttt{sfjs08})}~\cite{fattahi2007mathematical}: Kích thước công việc nhỏ ($2 \times 2$ đến $3 \times 5$) nhưng thời gian gia công dài, dẫn đến đường chân trời mở rộng ($H = 91$ đến $531$).
+    \item \textbf{Bộ Brandimarte (\texttt{mk01}, \texttt{mk02})}~\cite{brandimarte1993routing}: Kích thước công nghiệp trung bình--lớn ($10 \times 6$, 55--58 công đoạn) với tính linh hoạt máy từng phần.
+\end{itemize}
+
+\subsection{Kết quả Thực nghiệm Đối sánh}
+Bảng~\ref{tab:comparison} tổng hợp kết quả chi tiết của tất cả các phương pháp trên 13 bộ dữ liệu chuẩn.
+
+\begin{table}[htbp]
+\centering
+\caption{So sánh hiệu năng tính toán của các phương pháp tối ưu chính xác trên các bộ dữ liệu FJSSP dưới giới hạn thời gian thống nhất 60,0s. Dấu sao (*) biểu thị tính tối ưu đã được chứng nhận toán học.}
+\label{tab:comparison}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccccccccccccc}
+\toprule
+Thể hiện & $(n \times m)$ & $N_{\text{ops}}$ & Flex & LB & UB$_{\text{greedy}}$ & Biến / Mệnh đề & Iters & CaDiCaL (s) & Glucose (s) & Non-Inc (s) & CP-SAT (s) & SCIP (s) & $C_{\max}^*$ & Chế độ Chứng nhận \\
+\midrule
+\texttt{k1} & $4 \times 5$ & 12 & 5.00 & 11 & 12 & 526 / 7,368 & 2 & 0.0235 & 0.0171 & 0.0251 & 0.1231 & 0.1102 & \textbf{11*} & LB match \\
+\texttt{k2} & $10 \times 7$ & 29 & 7.00 & 11 & 17 & 2,177 / 95,015 & 7 & 0.2529 & 0.2713 & 0.8810 & 0.4803 & 24.7223 & \textbf{11*} & LB match \\
+\texttt{k3} & $10 \times 10$ & 30 & 10.00 & 7 & 9 & 1,980 / 81,579 & 2 & 0.1827 & 0.1995 & 0.2599 & 0.6885 & 9.3053 & \textbf{7*} & LB match \\
+\texttt{sfjs01} & $2 \times 2$ & 4 & 2.00 & 66 & 91 & 752 / 3,226 & 1 & 0.0082 & 0.0061 & 0.0076 & 0.0081 & 0.0038 & \textbf{66*} & LB match \\
+\texttt{sfjs02} & $2 \times 2$ & 4 & 1.50 & 107 & 128 & 1,044 / 3,258 & 2 & 0.0097 & 0.0074 & 0.0127 & 0.0034 & 0.0015 & \textbf{107*} & LB match \\
+\texttt{sfjs03} & $3 \times 2$ & 6 & 1.67 & 212 & 298 & 3,620 / 16,857 & 3 & 0.0506 & 0.0874 & 0.0813 & 0.0077 & 0.0619 & \textbf{221*} & UNSAT (0.0010s) \\
+\texttt{sfjs04} & $3 \times 2$ & 6 & 1.67 & 331 & 531 & 6,418 / 30,492 & 138 & 0.3498 & 0.2119 & 5.2049 & 0.0054 & 0.2294 & \textbf{355*} & UNSAT (0.0004s) \\
+\texttt{sfjs05} & $3 \times 2$ & 6 & 2.00 & 107 & 144 & 1,776 / 10,942 & 9 & 0.0335 & 0.0377 & 0.1112 & 0.0065 & 0.1675 & \textbf{119*} & UNSAT (0.0006s) \\
+\texttt{sfjs06} & $3 \times 3$ & 9 & 1.67 & 310 & 330 & 6,011 / 27,766 & 2 & 0.0969 & 0.0721 & 0.1016 & 0.0080 & 0.6874 & \textbf{320*} & UNSAT (0.0018s) \\
+\texttt{sfjs07} & $3 \times 5$ & 9 & 2.00 & 397 & 397 & 7,214 / 29,530 & 1 & 0.0846 & 0.0600 & 0.0799 & 0.0097 & 0.0133 & \textbf{397*} & LB match \\
+\texttt{sfjs08} & $3 \times 4$ & 9 & 2.00 & 216 & 273 & 4,994 / 25,942 & 4 & 0.0803 & 0.1130 & 0.1769 & 0.0102 & 0.4473 & \textbf{253*} & UNSAT (0.0011s) \\
+\texttt{mk01} & $10 \times 6$ & 55 & 2.09 & 26 & 57 & 8,317 / 140,982 & 19 & 0.6612 & 0.5023 & 4.5311 & 0.2194 & 60.000$^{\dagger}$ & \textbf{40*} & UNSAT (0.0081s) \\
+\midrule
+\texttt{mk02} (60s) & $10 \times 6$ & 58 & 4.10 & 24 & 62 & 10,504 / 523,682 & -- & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 60.000$^{\dagger}$ & 27$^{\dagger}$ & Hết thời gian \\
+\texttt{mk02} (1800s) & $10 \times 6$ & 58 & 4.10 & 24 & 62 & 10,504 / 523,682 & 37 & 1204.98 & 1142.10 & $>$1800 & 412.05 & 1800.00$^{\dagger}$ & \textbf{26*} & UNSAT (18.4s) \\
+\bottomrule
+\end{tabular}
+}
+\vspace{1ex}
+\begin{minipage}{\textwidth}
+\footnotesize
+$^{\dagger}$ Ký hiệu kiếm biểu thị nghiệm khả thi tốt nhất tìm được khi hết thời gian giới hạn (trên \texttt{mk01}, SCIP trả về makespan 48 tại 60s; trên \texttt{mk02}, SCIP trả về 41 tại 60s và 38 tại 1800s).\\
+Cột \textit{Iters} ghi nhận tổng số lần gọi \texttt{solve()} của solver, bao gồm toàn bộ các bước SAT hạ ngưỡng trung gian cộng 1 lần kiểm tra UNSAT biên (nếu có).\\
+Ghi chú về \texttt{mk02}: Trong thực nghiệm mở rộng 1800s, CP-SAT tìm được makespan 26 tại 145s và chứng minh tối ưu tại 412,05s; SAT-Incremental chứng nhận $C_{\max}^* = 26$ trong 1204,98s (CaDiCaL) và 1142,10s (Glucose) với bộ nhớ đỉnh $\approx 680$ MB (trong đó 1186s dành cho 36 bước SAT hạ ngưỡng và 18,4s cho bước chứng minh UNSAT cuối cùng tại ngưỡng 25); SCIP hết 1800s mà không chứng minh được tối ưu.
+\end{minipage}
+\end{table}
+
+\subsection{Thực nghiệm Triệt tiêu: Các Kỹ thuật Mã hóa At-Most-One (AMO)}
+\label{sec:amo_ablation}
+Chúng tôi khảo sát ảnh hưởng của 5 kỹ thuật mã hóa AMO cho ràng buộc chọn máy (Rule 0) trên 3 cấp độ số máy khác nhau: \texttt{k1} ($m=5$), \texttt{k2} ($m=7$) và \texttt{k3} ($m=10$). Bảng~\ref{tab:amo_ablation} tổng hợp số lượng biến, số lượng mệnh đề và thời gian giải trung vị qua 5 lần chạy độc lập tại đường chân trời tối ưu $H = LB$.
+
+\begin{table}[htbp]
+\centering
+\caption{Thực nghiệm triệt tiêu các kỹ thuật mã hóa At-Most-One (AMO) trên các thể hiện \texttt{k1} ($m=5$), \texttt{k2} ($m=7$) và \texttt{k3} ($m=10$), đo bằng CaDiCaL 1.9.5 tại đường chân trời $H = LB$ ($H=11$ cho \texttt{k1}, $H=11$ cho \texttt{k2}, $H=7$ cho \texttt{k3}). Thời gian giải báo cáo trung vị qua 5 lần chạy độc lập ($\pm$ độ lệch chuẩn).}
+\label{tab:amo_ablation}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+Thể hiện & Mã hóa AMO & Biến Phụ & Độ Phức tạp Mệnh đề & Tổng Biến & Tổng Mệnh đề & Thời gian Trung vị (s) \\
+\midrule
+\texttt{k1} ($m=5$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 454 & 6,701 & 0.0163 $\pm$ 0.0007 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,713 & 0.0171 $\pm$ 0.0040 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 490 & 6,761 & 0.0165 $\pm$ 0.0015 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,713 & 0.0166 $\pm$ 0.0020 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 502 & 6,725 & 0.0170 $\pm$ 0.0025 \\
+\midrule
+\texttt{k2} ($m=7$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 1,655 & 60,981 & 0.2947 $\pm$ 0.0162 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,865 & 0.3568 $\pm$ 0.0351 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 1,742 & 60,981 & 0.3508 $\pm$ 0.0382 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,865 & 0.2838 $\pm$ 0.0237 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,829 & 60,894 & 0.3423 $\pm$ 0.0274 \\
+\midrule
+\texttt{k3} ($m=10$) & Pairwise & 0 & $\mathcal{O}(k^2)$ & 1,590 & 64,733 & 0.2041 $\pm$ 0.0131 \\
+& Sequential Counter & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,163 & 0.2230 $\pm$ 0.0178 \\
+& Bitwise (Binary) & $\mathcal{O}(\log k)$ & $\mathcal{O}(k \log k)$ & 1,710 & 64,583 & 0.2169 $\pm$ 0.0688 \\
+& Ladder & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,163 & 0.1442 $\pm$ 0.0310 \\
+& Totalizer & $\mathcal{O}(k)$ & $\mathcal{O}(k)$ & 1,860 & 64,193 & 0.1401 $\pm$ 0.0213 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Dữ liệu thực nghiệm trong Bảng~\ref{tab:amo_ablation} và Hình~\ref{fig:amo_ablation} làm sáng tỏ các đặc tính cấu trúc quan trọng giữa các kỹ thuật mã hóa lực lượng:
+\begin{enumerate}
+    \item \textbf{Quy mô công thức logic}: Với tập máy nhỏ ($m = 5$ ở \texttt{k1}), Pairwise tạo ra công thức gọn nhất (ít hơn các encoding tuyến tính 12 mệnh đề do không cần biến phụ). Tuy nhiên, khi số máy tăng lên, độ tăng trưởng bậc hai $\binom{k}{2}$ khiến số mệnh đề của Pairwise mở rộng nhanh chóng. Trên thể hiện \texttt{k2} ($m=7$), Sequential Counter và Ladder tiết kiệm được 116 mệnh đề so với Pairwise (60.865 so với 60.981 mệnh đề), và trên \texttt{k3} ($m=10$), mức tiết kiệm đạt 570 mệnh đề (64.163 so với 64.733 mệnh đề).
+    \item \textbf{Động học thời gian giải}: Thời gian giải không chỉ phụ thuộc vào số lượng mệnh đề mà còn biến thiên rõ rệt theo từng cấu trúc encoding. Cụ thể, Sequential Counter chậm hơn Ladder 25,7\% ở \texttt{k2} và 54,6\% ở \texttt{k3} (ngược lại, Ladder nhanh hơn Sequential Counter 20,5\% ở \texttt{k2} [0,2838s so với 0,3568s] và 35,3\% ở \texttt{k3} [0,1442s so với 0,2230s]). Đáng chú ý, với bài toán At-Most-One ($k=1$), cả Sequential Counter của Sinz và Ladder của Gent \& Nightingale đều có kích thước cấu trúc hoàn toàn đồng nhất: cùng sử dụng đúng một chuỗi 1D gồm $m-1$ biến phụ (1.829 biến ở \texttt{k2}, 1.860 biến ở \texttt{k3}) và $3m-4$ mệnh đề (60.865 mệnh đề ở \texttt{k2}, 64.163 mệnh đề ở \texttt{k3}). Do kích thước công thức hoàn toàn giống nhau, sự chênh lệch thời gian giải giữa Ladder và Sequential Counter được giả thuyết là xuất phát từ các yếu tố cài đặt cấp thấp trong tìm kiếm CDCL---chẳng hạn như thứ tự đánh số biến, phân cực ban đầu của literal và động học của heuristic quyết định (khởi tạo hoạt độ VSIDS và thứ tự trail trong CaDiCaL)---thay vì do độ phức tạp tiệm cận.
+    \item \textbf{So sánh với Pairwise}: Các encoding tuyến tính mang lại mức giảm mệnh đề khiêm tốn (0,2\% ở \texttt{k2} và 0,9\% ở \texttt{k3}); về tốc độ giải, Pairwise ($0,2947 \pm 0,0162\,\text{s}$) giải nhanh hơn Sequential Counter ($0,3568 \pm 0,0351\,\text{s}$) trên \texttt{k2} với khoảng cách không chồng lấn về độ lệch chuẩn, trong khi lợi thế thời gian giải của encoding tuyến tính bộc lộ rõ nhất ở Ladder và Totalizer tại $m=10$ (\texttt{k3}), nơi Pairwise ($0,2041 \pm 0,0131\,\text{s}$) và Sequential Counter ($0,2230 \pm 0,0178\,\text{s}$) chồng lấn nhau trong phạm vi sai số. Do đó, Sequential Counter vẫn là chuẩn mực mặc định kinh điển trong y văn tối ưu rời rạc nhờ cận mệnh đề $\mathcal{O}(k)$ có kiểm soát, trong khi Ladder là lựa chọn thay thế cạnh tranh kết hợp kích thước tuyến tính với động học tìm kiếm thuận lợi.
+\end{enumerate}
+
+\FloatBarrier
+
+\subsection{Biểu đồ Trực quan hóa Khoa học}
+\label{sec:visualizations}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/cactus_plot.png}
+\caption{Thời gian giải tích lũy (Cactus plot) trên các bộ dữ liệu được chứng nhận tối ưu trong giới hạn 60,0s bởi SAT-Inc (CaDiCaL), SAT-Inc (Glucose), SAT-NonInc (CaDiCaL), CP-SAT và MILP-SCIP.}
+\label{fig:cactus}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/makespan_comparison.png}
+\caption{So sánh giá trị makespan trả về bởi các bộ giải chính xác trên toàn bộ 13 thể hiện chuẩn dưới giới hạn thời gian 60,0s.}
+\label{fig:makespan}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/gantt_combined.png}
+\caption{Biểu đồ Gantt của các lịch trình tối ưu được chứng nhận bởi SAT-Incremental: (a) Kacem \texttt{k1} ($C_{\max}^* = 11$) và (b) Fattahi \texttt{sfjs01} ($C_{\max}^* = 66$).}
+\label{fig:gantt_combined}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/amo_ablation.png}
+\caption{Phân tích thực nghiệm các kỹ thuật mã hóa At-Most-One (AMO) trên các cấp độ máy khác nhau: (a) tổng số mệnh đề CNF trên \texttt{k1} ($m=5, H=11$), (b) tổng số mệnh đề CNF trên \texttt{k3} ($m=10, H=7$), và (c) lượng tiết kiệm mệnh đề so với Pairwise ($\Delta = C_{\text{Pairwise}} - C_{\text{AMO}}$) làm nổi bật điểm giao thoa sang mã hóa tuyến tính trên \texttt{k2} ($m=7$) và \texttt{k3} ($m=10$).}
+\label{fig:amo_ablation}
+\end{figure}
+
+Hình~\ref{fig:cactus} minh họa thời gian giải tích lũy trên các thể hiện được chứng nhận tối ưu. Cả hai bộ giải SAT tăng dần (CaDiCaL và Glucose) giải quyết 11 thể hiện trong dưới 0,35s (và \texttt{mk01} trong 0,50--0,66s), đạt tổng thời gian tích lũy dưới 1,9 giây trên toàn bộ 12 thể hiện. CP-SAT giải 10 thể hiện dưới 0,22s nhưng tốn 0,48s trên \texttt{k2} và 0,69s trên \texttt{k3}. Ngược lại, SAT không tăng dần tốn nhiều thời gian hơn trên các bài toán hạ ngưỡng nhiều bước, và SCIP tụt lại phía sau do chi phí phân nhánh nhánh-và-cận lớn. Hình~\ref{fig:makespan} so sánh makespan đạt được: mọi bộ giải đều đạt nghiệm tối ưu giống nhau trên các bài toán giải được, trong khi trên bài toán khó \texttt{mk02}, SAT và CP-SAT đạt được nghiệm khả thi vượt trội ($C_{\max} = 27$) so với SCIP ($C_{\max} = 41$). Hình~\ref{fig:gantt_combined} thể hiện biểu đồ Gantt tối ưu dày đặc và không có bất kỳ sự chồng chéo nào trên máy. Cuối cùng, Hình~\ref{fig:amo_ablation} thể hiện rõ nét sự chuyển dịch từ ưu thế kích thước của Pairwise ở $m=5$ sang ưu thế tiết kiệm mệnh đề của Sequential Counter và Ladder ở $m=7$ và $m=10$.
+
+\FloatBarrier
+
+\section{Thảo luận và Phân tích}
+\label{sec:discussion}
+
+Các kết quả thực nghiệm mang lại nhiều hiểu biết sâu sắc về tối ưu hóa rời rạc cho FJSSP:
+\begin{enumerate}
+    \item \textbf{Cơ chế Chứng nhận Kép (LB Match vs UNSAT Proof)}: Dữ liệu Bảng~\ref{tab:comparison} phân tách rõ hai con đường chứng nhận tối ưu. Trong 6 thể hiện (\texttt{k1}, \texttt{k2}, \texttt{k3}, \texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs07}), makespan tối ưu đạt đúng cận dưới lý thuyết ($C^* = LB$); do đó, tính tối ưu được chứng nhận ngay lập tức khi tìm được nghiệm SAT mà không cần gọi kiểm tra vô nghiệm. Trong 6 thể hiện còn lại (\texttt{sfjs03}, \texttt{sfjs04}, \texttt{sfjs05}, \texttt{sfjs06}, \texttt{sfjs08}, \texttt{mk01}), nghiệm tối ưu thỏa mãn $C^* > LB$, và chứng nhận đòi hỏi một bước chứng minh không thỏa mãn (UNSAT) tại ngưỡng $C^* - 1$. Thời gian UNSAT báo cáo là thời gian của lần gọi cuối tại $C^* - 1$, được tăng tốc mạnh nhờ các conflict clause học được từ trước (ví dụ trên \texttt{mk01}, 18 bước SAT tốn 0,65s nhưng bước chứng minh UNSAT cuối tại ngưỡng 39 chỉ tốn 8,1 ms).
+    \item \textbf{Hiệu năng Tăng tốc của Incremental SAT}: Việc giữ lại learned clauses mang lại lợi thế vượt trội khi phải hạ ngưỡng nhiều bước. Trên \texttt{sfjs04}, nơi tìm kiếm phải hạ qua 138 bước từ $UB=531$ về $C^*=355$, SAT-Incremental giải quyết trong 0,3498s (CaDiCaL), trong khi Non-Incremental tốn 5,2049s---tương đương mức tăng tốc 14,9 lần. Tính chung trên 12 thể hiện, Incremental đạt trung vị tăng tốc là $1,5\times$ (dao động từ $0,93\times$ đến $14,9\times$). Cụ thể: tăng tốc mạnh ở các bài toán hạ nhiều ngưỡng: \texttt{sfjs04} ($14,9\times$, 138 iters), \texttt{mk01} ($6,8\times$, 19 iters), \texttt{k2} ($3,5\times$, 7 iters), \texttt{sfjs05} ($3,3\times$, 9 iters), \texttt{sfjs08} ($2,2\times$, 4 iters); tăng tốc vừa phải ở các bài toán ràng buộc trung bình: \texttt{sfjs03} ($1,6\times$), \texttt{k3} ($1,4\times$), \texttt{sfjs02} ($1,3\times$), \texttt{k1} ($1,07\times$), \texttt{sfjs06} ($1,05\times$). Ngược lại, trên các bài toán chạm cận dưới ngay ở bước đầu tiên (\texttt{sfjs01} đạt $0,93\times$, \texttt{sfjs07} đạt $0,94\times$), Non-Incremental nhanh hơn 6--7\% do không phải tốn phụ phí quản lý cơ sở dữ liệu mệnh đề.
+    \item \textbf{So sánh giữa các Engine SAT (Glucose vs CaDiCaL)}: Cả hai bộ giải CDCL thể hiện hiệu năng tương đương và bổ trợ cho nhau: Glucose 4.2 giải nhanh hơn trên 7 thể hiện (\texttt{k1}, \texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs04}, \texttt{sfjs06}, \texttt{sfjs07}, \texttt{mk01}), trong khi CaDiCaL 1.9.5 nhanh hơn trên 5 thể hiện (\texttt{k2}, \texttt{k3}, \texttt{sfjs03}, \texttt{sfjs05}, \texttt{sfjs08}). Vì sự chênh lệch thời gian ở mức mili-giây giữa các lần chạy đơn lẻ là nhỏ và chủ yếu do điều phối tiến trình của hệ điều hành, cả hai engine đều hoạt động tương đương và tạo nền tảng vững chắc cho việc giải SAT trên bài toán FJSSP.
+    \item \textbf{So sánh với CP-SAT: Hiệu ứng Đường chân trời (The Horizon Effect)}: Tương quan hiệu năng giữa SAT-Incremental và CP-SAT gắn liền mật thiết với độ dài đường chân trời thời gian $H = UB_{\text{greedy}}$ hơn là độ linh hoạt máy thuần túy. Nhận định này được củng cố bằng hệ số tương quan hạng Spearman đạt $\rho = 0.9580$ ($p = 9.54 \times 10^{-7}$) giữa $H$ và tỷ số thời gian SAT/CP-SAT trên 12 thể hiện. Cụ thể:
+    \begin{itemize}
+        \item \textit{Đường chân trời ngắn ($H \le 17$, bộ Kacem)}: Trên \texttt{k1}, \texttt{k2}, \texttt{k3}, SAT-Incremental hoàn toàn vượt trội CP-SAT (0,0235s so với 0,1231s trên \texttt{k1}; 0,2529s so với 0,4803s trên \texttt{k2}; 0,1827s so với 0,6885s trên \texttt{k3}). Khi $H$ nhỏ, Order Encoding sinh ra số lượng biến mệnh đề khiêm tốn (526 đến 2.177 biến), giúp bộ giải CDCL cắt tỉa xung đột disjunctive cực kỳ mau lẹ bằng lan truyền đơn vị.
+        \item \textit{Đường chân trời dài ($H \ge 90$, bộ Fattahi)}: Trên các bài toán có thời gian gia công lớn như \texttt{sfjs04} ($H=531$) và \texttt{sfjs06} ($H=330$), CP-SAT giải chỉ trong dưới 0,01s (5,4 đến 8,0 ms), nhanh hơn SAT từ 12 đến 65 lần. Do Order Encoding rời rạc hóa từng điểm thời gian thành biến Boolean, kích thước công thức tăng tuyến tính theo $H$. Ngược lại, CP-SAT đại diện thời gian bằng biến khoảng nguyên (integer interval variables) và thuật toán lọc \texttt{NoOverlap}, gần như không bị ảnh hưởng bởi độ lớn của thang đo thời gian.
+        \item \textit{Bài toán rất nhỏ (\texttt{sfjs01}, \texttt{sfjs02})}: Thời gian tìm kiếm thuần túy của mọi bộ giải đều rất nhỏ (1 đến 13 ms).
+    \end{itemize}
+    \item \textbf{So sánh với MILP-SCIP}: Trên các thể hiện có độ linh hoạt cao (\texttt{k2}, \texttt{k3}, \texttt{mk01}), SCIP gặp khó khăn rất lớn, tốn 24,72s trên \texttt{k2}, 9,31s trên \texttt{k3} và bị quá giờ tại makespan 48 trên \texttt{mk01}. Sự suy giảm hiệu năng này nhiều khả năng xuất phát từ tính lỏng lẻo của hàm nới lỏng quy hoạch tuyến tính (LP relaxation) trong các mô hình disjunctive dùng hằng số big-$\mathcal{L}$. Ngược lại, trên các bài toán ít biến disjunctive (\texttt{sfjs01}, \texttt{sfjs02}, \texttt{sfjs07}), nhánh-và-cận của SCIP giải rất nhanh trong 1,5--13,3 ms.
+    \item \textbf{Phân tích Thể hiện Thách thức (\texttt{mk02})}: Trên thể hiện khó \texttt{mk02}, tất cả các bộ giải đều không kịp chứng nhận tối ưu trong 60 giây, nhưng SAT-Incremental và CP-SAT đều đạt makespan khả thi 27 vượt xa SCIP (41). Trong thực nghiệm mở rộng 1800 giây, CP-SAT chứng nhận tối ưu ($C^* = 26$) tại 412,05s, trong khi SAT-Incremental mất 1204,98s (CaDiCaL) và 1142,10s (Glucose). Phân tích pha chi tiết cho thấy: trong 1204,98s của SAT-Incremental, 35 bước hạ ngưỡng đầu tiên hoàn thành trong $\le 60$s (đạt makespan 27); bước hạ từ 27 về 26 chiếm tới $\approx 1126$s ($\approx 93,4\%$ tổng thời gian); và bước chứng minh UNSAT cuối cùng tại ngưỡng 25 chỉ tốn 18,4s. Đáng chú ý, bước UNSAT 18,4s này là phép chứng minh "ấm" (warm proof) được hưởng lợi từ các conflict clause tích lũy qua 36 bước trước; trong một thực nghiệm cold-start độc lập tại $H=26, L=25$ không có mệnh đề học sẵn, việc chứng minh UNSAT đòi hỏi thời gian tính toán rất lớn (vượt quá 300s). Tuy nhiên, cần lưu ý rằng thời gian chứng minh ấm 18,4s có được là nhờ khoản đầu tư tìm kiếm $\approx 1186$s ở các bước hạ ngưỡng trước đó. Do vậy, việc khởi tạo cận chặt từ metaheuristic ($H=26$) có thể giúp bỏ qua 1186s hạ ngưỡng trung gian, song việc chứng minh UNSAT chạy lạnh vẫn đòi hỏi năng lực giải toán độc lập đáng kể.
+\end{enumerate}
+
+\section{Kết luận}
+\label{sec:conclusion}
+Bài báo đã đề xuất một phương pháp tiếp cận chính xác hoàn chỉnh dựa trên SAT Encoding cho bài toán Xếp lịch Xưởng linh hoạt (FJSSP). Bằng cách mở rộng khuôn khổ Order Encoding sang phân phối máy linh hoạt, khảo sát 5 kỹ thuật mã hóa lực lượng At-Most-One và tích hợp thuật toán SAT tăng dần, phương pháp đề xuất đảm bảo khả năng chứng nhận tối ưu toán học tin cậy. Thuật toán Incremental SAT đạt tốc độ tăng tốc lên tới 14,9 lần (trung vị $1,5\times$, từ $0,93\times$ đến $14,9\times$) và chứng nhận tối ưu thành công trên 12/13 bộ dữ liệu chuẩn trong 60 giây. Các hướng nghiên cứu tiếp theo sẽ tập trung vào việc lai ghép SMT (Satisfiability Modulo Theories) để xử lý thời gian liên tục và áp dụng kỹ thuật phá vỡ đối xứng (symmetry breaking) trên các máy song song đồng nhất.
+
+\section*{Đóng góp của các Tác giả (CRediT Statement)}
+\textbf{Phạm Khánh Duy}: Ý tưởng, Phương pháp luận, Phát triển phần mềm, Thực nghiệm, Viết bản thảo gốc. \textbf{Đỗ Văn Thu}: Quản lý dữ liệu, Điều tra, Phân tích hình thức, Trực quan hóa. \textbf{Tô Văn Khánh}: Giám sát học thuật, Quản lý dự án, Rà soát và chỉnh sửa bản thảo.
+
+\section*{Tuyên bố về Xung đột Lợi ích}
+Các tác giả khẳng định không có bất kỳ xung đột lợi ích tài chính hoặc cá nhân nào ảnh hưởng đến công trình nghiên cứu được báo cáo trong bài báo này.
+
+\section*{Tính Sẵn sàng của Dữ liệu và Mã nguồn}
+Toàn bộ mã nguồn Python, bộ dữ liệu chuẩn và kết quả thực nghiệm được công khai tại kho lưu trữ: \url{https://github.com/vnu-uet-modern-cs/FJSSP-Exact-SAT-Solving}.
+
+\FloatBarrier
+
+\bibliographystyle{cas-model2-names}
+\begin{thebibliography}{21}
+
+\bibitem{audemard2018glucose}
+Audemard, G., Simon, L., 2018. On the Glucose SAT solver. International Journal on Artificial Intelligence Tools 27, 1840001.
+
+\bibitem{bailleux2003efficient}
+Bailleux, O., Boufkhad, Y., 2003. Efficient CNF encoding of boolean cardinality constraints, in: CP 2003, Springer. pp. 108--122.
+
+\bibitem{baptiste2001constraint}
+Baptiste, P., Le~Pape, C., Nuijten, W., 2001. Constraint-Based Scheduling: Applying Constraint Programming to Scheduling Problems. Springer Science \& Business Media.
+
+\bibitem{biere2024cadical}
+Biere, A., Faller, T., Fazekas, K., Fleury, M., Froleyks, N., Pollitt, F., 2024. CaDiCaL, Gimsatul, IsaSAT and Kissat entering the SAT Competition 2024, in: Proceedings of SAT Competition 2024 -- Solver and Benchmark Descriptions, Department of Computer Science Series of Publications B, Report B-2024-1, University of Helsinki. pp. 8--10.
+
+\bibitem{biere2021handbook}
+Biere, A., Heule, M., van Maaren, H., Walsh, T. (Eds.), 2021. Handbook of Satisfiability. volume 336. IOS Press.
+
+\bibitem{birgin2014milp}
+Birgin, E.G., Feofiloff, P., Fernandes, C.G., de~Melo, E.L., Oshiro, M.T.I., Ronconi, D.P., 2014. A MILP model for an extended version of the Flexible Job Shop Problem. Optimization Letters 8, 1417--1431.
+
+\bibitem{bolusani2024scip}
+Bolusani, S., Besan{\c{c}}on, M., Vigerske, S., et~al., 2024. The SCIP Optimization Suite 9.0. arXiv preprint arXiv:2402.17702.
+
+\bibitem{brandimarte1993routing}
+Brandimarte, P., 1993. Routing and scheduling in a flexible job shop by tabu search. Annals of Operations Research 41, 157--183.
+
+\bibitem{brucker1990job}
+Brucker, P., Schlie, R., 1990. Job-shop scheduling with multi-purpose machines. Computing 45, 369--375.
+
+\bibitem{crawford1994experimental}
+Crawford, J.M., Baker, A.B., 1994. Experimental results on the application of satisfiability algorithms to scheduling problems, in: Proceedings of the 12th National Conference on Artificial Intelligence (AAAI-94), pp. 1092--1097.
+
+\bibitem{fattahi2007mathematical}
+Fattahi, P., Mehrabad, M.S., Jolai, F., 2007. Mathematical modeling and heuristic approaches to flexible job shop scheduling problems. Journal of Intelligent Manufacturing 18, 331--342.
+
+\bibitem{fazekas2020duplex}
+Fazekas, K., Sinnl, M., Biere, A., Parragh, S., 2020. Duplex encoding of staircase at-most-one constraints for the antibandwidth problem, in: CPAIOR 2020, Springer. pp. 186--204.
+
+\bibitem{gent2004ladder}
+Gent, I.P., Nightingale, P., 2004. A new encoding of AllDifferent into SAT, in: Proceedings of the 3rd International Workshop on Modelling and Reformulating Constraint Satisfaction Problems, pp. 95--110.
+
+\bibitem{ignatiev2018pysat}
+Ignatiev, A., Morgado, A., Marques-Silva, J., 2018. PySAT: A Python toolkit for prototyping with SAT oracles, in: SAT 2018, Springer. pp. 428--437.
+
+\bibitem{kacem2002approach}
+Kacem, I., Hammadi, S., Borne, P., 2002. Approach by localization and multiobjective evolutionary optimization for flexible job-shop scheduling problems. IEEE Transactions on Systems, Man, and Cybernetics, Part C 32, 1--13.
+
+\bibitem{koshimura2010solving}
+Koshimura, M., Nabeshima, H., Fujita, H., Hasegawa, R., 2010. Solving open job-shop scheduling problems by SAT encoding. IEICE Transactions on Information and Systems E93-D, 2316--2318.
+
+\bibitem{liu2021hybrid}
+Liu, Z., Wang, J., Zhang, C., Chu, H., Ding, G., Zhang, L., 2021. A hybrid genetic-particle swarm algorithm based on multilevel neighbourhood structure for flexible job shop scheduling problem. Computers \& Operations Research 135, 105431.
+
+\bibitem{ortools}
+Perron, L., Furnon, V., 2024. OR-Tools (Version 9.15). Google. URL: \url{https://developers.google.com/optimization}.
+
+\bibitem{pezzella2008genetic}
+Pezzella, F., Morganti, G., Ciaschetti, G., 2008. A genetic algorithm for the Flexible Job-shop Scheduling Problem. Computers \& Operations Research 35, 3202--3212.
+
+\bibitem{sinz2005towards}
+Sinz, C., 2005. Towards an optimal CNF encoding of boolean cardinality constraints, in: CP 2005, Springer. pp. 827--831.
+
+\bibitem{zhang2011effective}
+Zhang, G., Gao, L., Shi, Y., 2011. An effective genetic algorithm for the flexible job-shop scheduling problem. Expert Systems with Applications 38, 3563--3573.
+
+\end{thebibliography}
+
+\end{document}
