@@ -261,6 +261,25 @@ Let $\mathcal{I}$ be a valid FJSSP instance and $L \le H$. The formula $\mathcal
 By Rules 0--8, every satisfying truth assignment uniquely defines: (1) a valid assignment of operations to capable machines, and (2) starting times respecting all precedence and machine capacity disjunctions. Rule 9 forces completion of all jobs within $L$. Conversely, any feasible schedule with makespan $\le L$ satisfies all clauses by the construction of the order variables. Because the algorithm only adds clauses at each threshold step ($\mathcal{F}(L-1) = \mathcal{F}(L) \land \Delta_{L-1}$), the Boolean formula becomes monotonically more constrained. By the monotonicity of CNF satisfiability, any learned clause derived from $\mathcal{F}(L)$ is a logical consequence of a subset of clauses in $\mathcal{F}(L-1)$ and thus remains unconditionally sound throughout all subsequent iterations. When $\mathcal{S}$ returns UNSAT at $L = C^* - 1$, no valid schedule of length $\le C^* - 1$ exists in the solution space, certifying that $C^*$ is minimal and optimal.
 \end{proof}
 
+\subsection{Declaration of Software Modules and External References}
+In full adherence to academic transparency and the requirements of the course assignment, we declare the provenance and development scope of all components:
+\begin{itemize}
+    \item \textbf{Modules Independently Developed by the Authors (100\%)}:
+    \begin{enumerate}
+        \item \texttt{src/sat\_encoder.py}: Complete order-encoding formulation linking four proposition families (, sa, eb, pr$) across Rules 0--8, alongside custom implementations of 5 At-Most-One cardinality encodings (Pairwise, Sequential Counter, Bitwise, Ladder, Totalizer).
+        \item \texttt{src/sat\_solver.py}: Incremental SAT solver engine utilizing CDCL clause retention, unit-clause assumptions, and the dual optimality certification algorithm (LB Match and UNSAT Proof).
+        \item \texttt{src/instance\_parser.py}: Raw OR-Library benchmark file parsing and internal structure initialization.
+        \item \texttt{src/visualizer.py}: Scientific visualization library generating 300-DPI Gantt schedules, empirical Cactus quantile curves, makespan bars, and AMO ablation charts.
+        \item \texttt{experiments/}: Automated multi-solver benchmarking and 5-run statistical ablation runners.
+    \end{enumerate}
+    \item \textbf{Open-Source Libraries and External References}:
+    \begin{enumerate}
+        \item \emph{PySAT}: Python interface to modern C++ SAT solvers (CaDiCaL 1.9.5~\cite{biere2024cadical} and Glucose 4.2~\cite{audemard2018glucose}) via the Solver Oracle API~\cite{ignatiev2018pysat}.
+        \item \emph{Google OR-Tools (v9.15)}: The \texttt{cp\_model} module for CP-SAT baseline scheduling and \texttt{pywraplp} for SCIP 9.0~\cite{bolusani2024scip} disjunctive MILP baseline~\cite{ortools}.
+        \item \emph{Benchmark Datasets}: 13 canonical instances from Kacem et al.~\cite{kacem2002approach}, Fattahi et al.~\cite{fattahi2007mathematical}, and Brandimarte~\cite{brandimarte1993routing}.
+    \end{enumerate}
+\end{itemize}
+
 \section{Computational Experiments}
 \label{sec:experiments}
 
@@ -421,8 +440,27 @@ The empirical results reveal several critical insights into exact discrete optim
 \label{sec:conclusion}
 In this paper, we presented an exact SAT-based approach for the Flexible Job Shop Scheduling Problem. By extending Crawford and Baker's order-encoding framework to dynamic machine allocation and integrating five distinct AMO cardinality encodings, our method guarantees rigorous optimality certification. The incremental threshold search effectively prunes the search space, achieving up to 14.9-fold speedups over non-incremental search on multi-threshold instances (with an overall median speedup of $1.5\times$, spanning $0.93\times$ to $14.9\times$) and certifying optimal makespans across 12 of the 13 evaluated benchmark instances from Kacem, Fattahi, and Brandimarte within 60 seconds. Future work will investigate hybridizing SMT (Satisfiability Modulo Theories) with SAT to combine propositional disjunctive reasoning with continuous time arithmetic, and exploring symmetry-breaking techniques on identical parallel machines.
 
-\section*{CRediT Authorship Contribution Statement}
-\textbf{Pham Khanh Duy}: Conceptualization, Methodology, Software, Validation, Writing -- original draft. \textbf{Do Van Thu}: Data curation, Investigation, Formal analysis, Visualization. \textbf{To Van Khanh}: Supervision, Project administration, Writing -- review \& editing.
+\section*{CRediT Authorship Contribution Statement and Task Allocation}
+In compliance with assignment evaluation criteria, the detailed division of responsibilities and individual contributions are summarized below:
+
+\begin{table}[htbp]
+\centering
+\caption{Detailed task allocation and contribution breakdown.}
+\label{tab:task_allocation}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{c p{3.2cm} p{2.8cm} p{7.5cm} p{3.2cm} c}
+\toprule
+No. & Student Name \& ID & Role & Detailed Work Responsibilities (Tasks) & Modules Owned & Contribution \\
+\midrule
+1 & \textbf{Pham Khanh Duy}\newline ID: 24021452 & Group Leader (Core SAT \& Algorithm) & $\bullet$ Formalized order encoding theory and propositions (, sa, eb, pr$).\newline $\bullet$ Implemented 9 CNF clause groups (Rules 0--8) in \texttt{sat\_encoder.py}.\newline $\bullet$ Implemented 5 At-Most-One encodings (Pairwise, SeqCounter, Bitwise, Ladder, Totalizer).\newline $\bullet$ Implemented incremental SAT solver (\texttt{sat\_solver.py}) with learned clause reuse and mathematical optimality certification.\newline $\bullet$ Conducted 5-run AMO ablation study (\texttt{run\_experiments.py}).\newline $\bullet$ Analyzed Horizon Effect and Spearman rank correlation ($\rho = 0.9580$).\newline $\bullet$ Authored Sections 3 and 5 in the report and paper. & \texttt{src/sat\_encoder.py}\newline \texttt{src/sat\_solver.py}\newline \texttt{experiments/run\_experiments.py} & \textbf{50\%}\newline (100\%) \\
+\midrule
+2 & \textbf{Do Van Thu}\newline ID: 24021636 & Group Member (Data, Baselines \& Docs) & $\bullet$ Collected, preprocessed, and parsed 13 benchmark instances (\texttt{instance\_parser.py}).\newline $\bullet$ Implemented CP-SAT baseline with interval variables (\texttt{cpsat\_solver.py}).\newline $\bullet$ Implemented MILP Manne Big-$ baseline with SCIP 9.0 (\texttt{milp\_solver.py}).\newline $\bullet$ Constructed automated 13-instance benchmark suite (\texttt{run\_comprehensive\_benchmark.py}).\newline $\bullet$ Developed scientific visualization module \texttt{visualizer.py} (300 DPI figures).\newline $\bullet$ Configured Elsevier \texttt{cas-sc} template, drafted Sections 1, 2, 4, and Overleaf archive. & \texttt{src/instance\_parser.py}\newline \texttt{src/cpsat\_solver.py}\newline \texttt{src/milp\_solver.py}\newline \texttt{src/visualizer.py}\newline \texttt{run\_comprehensive\_benchmark.py} & \textbf{50\%}\newline (100\%) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\noindent\textbf{Group Assessment:} Both members participated actively, coordinated weekly, and completed 100\% of their assigned tasks on schedule with high scientific rigor. The actual contribution ratio is evenly balanced at \textbf{50\% -- 50\%}. Academic supervision and project oversight by \textbf{Dr. To Van Khanh}.
 
 \section*{Declaration of Competing Interest}
 The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.

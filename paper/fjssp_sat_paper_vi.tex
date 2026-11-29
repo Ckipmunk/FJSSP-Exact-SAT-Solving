@@ -263,6 +263,25 @@ Theo các Quy tắc 0--8, mọi phép gán chân trị thỏa mãn $\mathcal{F}_
 Do thuật toán chỉ bổ sung thêm các mệnh đề đơn vị $\Delta_L$ qua từng vòng lặp ($\mathcal{F}(L-1) = \mathcal{F}(L) \land \Delta_{L-1}$), công thức logic trở nên bị ràng buộc đơn điệu hơn. Theo tính chất đơn điệu của CNF SAT, mọi learned conflict clause được rút ra từ $\mathcal{F}(L)$ đều là hệ quả logic của một tập con các mệnh đề trong $\mathcal{F}(L-1)$, do đó vẫn giữ nguyên tính đúng đắn vô điều kiện trong toàn bộ các vòng lặp tiếp theo. Khi solver trả về UNSAT tại $L = C^* - 1$, điều này chứng minh không tồn tại bất kỳ lịch trình hợp lệ nào có chiều dài $\le C^* - 1$, xác nhận $C^*$ là giá trị tối ưu toàn cục.
 \end{proof}
 
+\subsection{Khai báo Module Cài đặt và Nguồn Tham khảo Mã nguồn}
+Nhằm đảm bảo tính minh bạch học thuật theo quy định của Bài tập lớn, nhóm tác giả xin khai báo chi tiết nguồn gốc và mức độ tự phát triển của từng module trong toàn bộ hệ thống:
+\begin{itemize}
+    \item \textbf{Các module tự thiết kế và lập trình 100\%}:
+    \begin{enumerate}
+        \item \texttt{src/sat\_encoder.py}: Mô hình mã hóa mệnh đề logic CNF Order Encoding mở rộng cho FJSSP (liên kết 4 họ biến , sa, eb, pr$ qua 9 nhóm quy tắc Rules 0--8) và thuật toán của 5 kỹ thuật At-Most-One (Pairwise, Sequential Counter, Bitwise, Ladder, Totalizer).
+        \item \texttt{src/sat\_solver.py}: Thuật toán giải Incremental SAT tăng dần, cơ chế lưu giữ learned clauses của CDCL và chứng nhận tối ưu kép (LB Match và UNSAT Proof).
+        \item \texttt{src/instance\_parser.py}: Trình phân tích cú pháp dữ liệu chuẩn benchmark từ tệp thô OR-Library.
+        \item \texttt{src/visualizer.py}: Hệ thống trực quan hóa khoa học sinh 4 biểu đồ 300 DPI (Gantt, Cactus plot, Makespan bar chart, AMO ablation).
+        \item \texttt{experiments/}: Hai kịch bản điều phối thực nghiệm tự động \texttt{run\_comprehensive\_benchmark.py} và \texttt{run\_experiments.py}.
+    \end{enumerate}
+    \item \textbf{Thư viện mã nguồn mở và nền tảng tham khảo}:
+    \begin{enumerate}
+        \item \emph{PySAT}: Bộ công cụ gọi nhân giải SAT C++ (sử dụng CaDiCaL 1.9.5~\cite{biere2024cadical} và Glucose 4.2~\cite{audemard2018glucose}) qua giao diện Solver Oracle~\cite{ignatiev2018pysat}.
+        \item \emph{Google OR-Tools (v9.15)}: Sử dụng module CP-SAT (\texttt{ortools.sat.python.cp\_model}) cho bộ giải đối sánh Constraint Programming và wrapper \texttt{pywraplp} gọi solver SCIP 9.0~\cite{bolusani2024scip} cho mô hình MILP đối sánh~\cite{ortools}.
+        \item \emph{Dữ liệu Benchmark}: 13 bộ dữ liệu chuẩn quốc tế trích từ Kacem et al.~\cite{kacem2002approach}, Fattahi et al.~\cite{fattahi2007mathematical} và Brandimarte~\cite{brandimarte1993routing}.
+    \end{enumerate}
+\end{itemize}
+
 \section{Thực nghiệm Tính toán}
 \label{sec:experiments}
 
@@ -429,8 +448,27 @@ Các kết quả thực nghiệm mang lại nhiều hiểu biết sâu sắc v�
 \label{sec:conclusion}
 Bài báo đã đề xuất một phương pháp tiếp cận chính xác hoàn chỉnh dựa trên SAT Encoding cho bài toán Xếp lịch Xưởng linh hoạt (FJSSP). Bằng cách mở rộng khuôn khổ Order Encoding sang phân phối máy linh hoạt, khảo sát 5 kỹ thuật mã hóa lực lượng At-Most-One và tích hợp thuật toán SAT tăng dần, phương pháp đề xuất đảm bảo khả năng chứng nhận tối ưu toán học tin cậy. Thuật toán Incremental SAT đạt tốc độ tăng tốc lên tới 14,9 lần (trung vị $1,5\times$, từ $0,93\times$ đến $14,9\times$) và chứng nhận tối ưu thành công trên 12/13 bộ dữ liệu chuẩn trong 60 giây. Các hướng nghiên cứu tiếp theo sẽ tập trung vào việc lai ghép SMT (Satisfiability Modulo Theories) để xử lý thời gian liên tục và áp dụng kỹ thuật phá vỡ đối xứng (symmetry breaking) trên các máy song song đồng nhất.
 
-\section*{Đóng góp của các Tác giả (CRediT Statement)}
-\textbf{Phạm Khánh Duy}: Ý tưởng, Phương pháp luận, Phát triển phần mềm, Thực nghiệm, Viết bản thảo gốc. \textbf{Đỗ Văn Thu}: Quản lý dữ liệu, Điều tra, Phân tích hình thức, Trực quan hóa. \textbf{Tô Văn Khánh}: Giám sát học thuật, Quản lý dự án, Rà soát và chỉnh sửa bản thảo.
+\section*{Bảng Phân công Công việc Thực hiện của Từng Thành viên (CRediT Statement)}
+Căn cứ theo quy định của Bài tập lớn, bảng dưới đây chi tiết hóa các hạng mục phân công công việc, mã nguồn phụ trách và tỷ lệ đóng góp của từng thành viên trong nhóm:
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng phân công công việc chi tiết của từng thành viên trong nhóm.}
+\label{tab:task_allocation}
+\resizebox{\textwidth}{!}{
+\begin{tabular}{c p{3.2cm} p{2.8cm} p{7.5cm} p{3.2cm} c}
+\toprule
+STT & Họ và tên \& MSV & Vai trò & Chi tiết công việc thực hiện (Tasks) & Mã nguồn phụ trách & Đóng góp \\
+\midrule
+1 & \textbf{Phạm Khánh Duy}\newline MSV: 24021452 & Trưởng nhóm (Core SAT \& Thuật toán) & $\bullet$ Nghiên cứu lý thuyết Order Encoding và hệ thống biến logic , sa, eb, pr$.\newline $\bullet$ Thiết kế và lập trình 9 nhóm quy tắc logic (Rules 0--8) trong \texttt{sat\_encoder.py}.\newline $\bullet$ Cài đặt 5 kỹ thuật mã hóa At-Most-One (Pairwise, SeqCounter, Bitwise, Ladder, Totalizer).\newline $\bullet$ Lập trình thuật toán Incremental SAT (\texttt{sat\_solver.py}) với cơ chế lưu giữ learned clauses và chứng nhận tối ưu toán học.\newline $\bullet$ Xây dựng kịch bản khảo sát triệt tiêu AMO (\texttt{run\_experiments.py}).\newline $\bullet$ Phân tích lý thuyết hiện tượng Horizon Effect và hệ số tương quan Spearman ($\rho = 0.9580$).\newline $\bullet$ Soạn thảo Mục 3 và Mục 5 trong báo cáo Word và bài báo LaTeX. & \texttt{src/sat\_encoder.py}\newline \texttt{src/sat\_solver.py}\newline \texttt{experiments/run\_experiments.py} & \textbf{50\%}\newline (100\%) \\
+\midrule
+2 & \textbf{Đỗ Văn Thu}\newline MSV: 24021636 & Thành viên (Data, Baselines \& Trình bày) & $\bullet$ Thu thập, tiền xử lý và viết parser chuẩn hóa 13 bộ benchmark kinh điển (\texttt{instance\_parser.py}).\newline $\bullet$ Xây dựng mô hình lập trình ràng buộc CP-SAT (\texttt{cpsat\_solver.py}).\newline $\bullet$ Xây dựng mô hình quy hoạch nguyên MILP Manne Big-$ với solver SCIP 9.0 (\texttt{milp\_solver.py}).\newline $\bullet$ Xây dựng pipeline kiểm thử tự động toàn diện (\texttt{run\_comprehensive\_benchmark.py}).\newline $\bullet$ Lập trình module trực quan hóa \texttt{visualizer.py}, sinh 4 biểu đồ độ phân giải cao 300 DPI.\newline $\bullet$ Cấu hình mẫu bài báo Elsevier \texttt{cas-sc}, soạn thảo Mục 1, 2, 4 và đóng gói Overleaf \texttt{paper.zip}. & \texttt{src/instance\_parser.py}\newline \texttt{src/cpsat\_solver.py}\newline \texttt{src/milp\_solver.py}\newline \texttt{src/visualizer.py}\newline \texttt{run\_comprehensive\_benchmark.py} & \textbf{50\%}\newline (100\%) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\noindent\textbf{Đánh giá chung của nhóm:} Cả hai thành viên đều tham gia tích cực, phối hợp chặt chẽ, chủ động trao đổi chuyên môn định kỳ hàng tuần, hoàn thành 100\% các hạng mục công việc được phân công đúng tiến độ và đạt chất lượng cao. Tỷ lệ đóng góp thực tế của hai thành viên là cân bằng tuyệt đối: \textbf{50\% -- 50\%}. Giám sát học thuật và quản lý đề tài bởi \textbf{TS. Tô Văn Khánh}.
 
 \section*{Tuyên bố về Xung đột Lợi ích}
 Các tác giả khẳng định không có bất kỳ xung đột lợi ích tài chính hoặc cá nhân nào ảnh hưởng đến công trình nghiên cứu được báo cáo trong bài báo này.
